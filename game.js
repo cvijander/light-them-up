@@ -13,8 +13,12 @@ const PARK = [327, 357, 176, 216];     // x, y, w, h
 // a town the player downloaded (see CITY below) is added after Borča as one more part, "my"
 const CITYD = (() => { try { const d = JSON.parse(localStorage.getItem("lightThemUp.city") || "null"); return d && d.q && d.q.length ? d : null; } catch (e) { return null; } })();
 const BQ = CITYD ? {k:BQ0.k, parts:[...BQ0.parts, ["my", CITYD.name]], q:[...BQ0.q, ...CITYD.q]} : BQ0;
-const MAPSEL = (() => { try { const v = localStorage.getItem("lightThemUp.map") || ""; return v.startsWith("borca:") ? +v.slice(6) : -1; } catch (e) { return -1; } })();
-const MAP = MAPSEL >= 0 && BQ.q[MAPSEL] ? BQ.q[MAPSEL] : null;
+const MAPSEL = (() => { try { const v = localStorage.getItem("lightThemUp.map") || ""; return v.startsWith("borca:") ? +v.slice(6) : v.startsWith("iz:") ? "iz" + v.slice(3) : -1; } catch (e) { return -1; } })();
+// invented quarters 2 and 3 (inv-maps.js) are played like real quarters; they are not in Borča's grid
+const IZ = typeof IQ !== "undefined" ? IQ : [];
+const MAP = typeof MAPSEL === "string" ? IZ[+MAPSEL.slice(2)] || null : MAPSEL >= 0 && BQ.q[MAPSEL] ? BQ.q[MAPSEL] : null;
+const IZM = !!MAP && MAP.part === "iz";   // in invented quarter 2 or 3
+const IZ_PAY = {ind:.8, tow:1.25}, IZ_GANG = {ind:1.35, tow:1}, IZ_THIEF = {ind:1, tow:.6};   // industry: stronger gang, less pay; towers: more residents, more thieves
 
 const FIXTURES = {
   ul: {id:"ul", key:"1", short:Tx("Ulična LED"), name:Tx("Ulična LED"), kind:"ulica", style:"moderna", tone:"hladno", r:120, cost:25, repair:15, armor:1.8, col:[200,225,255], css:"var(--pro)"},
@@ -175,7 +179,7 @@ let seed = 7;
 const srand = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
 
 // ---------- Real map: a quarter of Borča from OpenStreetMap, the same game on real streets ----------
-const DIST0 = MAP ? (() => { let a = 0, b = 0; for (const [k] of MAP.bldg) { if (k === 1) a++; if (k === 2) b++; } return b / Math.max(1, a + b) > .2 ? "novi" : "stari"; })() : "novi";
+const DIST0 = MAP && MAP.dist ? MAP.dist : MAP ? (() => { let a = 0, b = 0; for (const [k] of MAP.bldg) { if (k === 1) a++; if (k === 2) b++; } return b / Math.max(1, a + b) > .2 ? "novi" : "stari"; })() : "novi";
 const qStyle = q => { let a = 0, b = 0; for (const [k] of q.bldg) { if (k === 1) a++; if (k === 2) b++; } return b / Math.max(1, a + b) > .2 ? "novi" : "stari"; };
 const LMK = [];
 const STW = [16, 34, 38, 44];   // drawn street width per road class (service, residential, tertiary, secondary)
@@ -262,10 +266,10 @@ function buildMap() {
     if (b.k < 1 || b.cx < 8 || b.cx > W - 8 || b.cy < 8 || b.cy > H - 8 || b.A < 150) continue;
     const wt = cl2(b.A / 1400, .5, 3); wsum += wt;
     b.house = houses.length;
-    houses.push({id:houses.length, x:b.x0, y:b.y0, w:b.x1 - b.x0, h:b.y1 - b.y0, cx:b.cx, cy:b.cy, poly:b.f, wt, plot:false, roof:b.k === 2 ? flats[srand() * flats.length | 0] : roofs[srand() * roofs.length | 0], lit:0, glow:0, sat:0,
+    houses.push({id:houses.length, k:b.k, x:b.x0, y:b.y0, w:b.x1 - b.x0, h:b.y1 - b.y0, cx:b.cx, cy:b.cy, poly:b.f, wt, plot:false, roof:b.k === 2 ? flats[srand() * flats.length | 0] : roofs[srand() * roofs.length | 0], lit:0, glow:0, sat:0,
       win:[srand() > .3, srand() > .3, srand() > .5, srand() > .4]});
   }
-  HOUSE_K = wsum ? 60 / wsum : 1;
+  HOUSE_K = (wsum ? 60 / wsum : 1) * (IZ_PAY[MAP.style] || 1);
   // suggested lamp spots along the streets, on alternating sides
   const base = [];
   MSEG.forEach((g, i) => {
@@ -303,6 +307,7 @@ function buildMap() {
   if (ENTRIES.length) { BASE.y = ENTRIES.reduce((a, b) => a + b, 0) / ENTRIES.length; GANG_Y[0] = Math.max(10, Math.min(...ENTRIES) - 40); GANG_Y[1] = Math.min(H - 10, Math.max(...ENTRIES) + 40); GANG_Y[2] = (GANG_Y[0] + GANG_Y[1]) / 2; }
   for (const [type, name, x, y, poly] of MAP.lm || []) if (LM_REQ[type]) LMK.push({type, name, x, y, poly, st:0, acc:0});
   ZONES2.ind.r = [W - 230, H - 330, 220, 300]; ZONES2.cen.r = [20, 300, 240, 260];
+  if (MAP.zones) { ZONES2.ind.r = MAP.zones.ind; ZONES2.cen.r = MAP.zones.cen; }
 }
 
 // real places from OpenStreetMap: lit the way they like, they pay a bonus every night
@@ -419,6 +424,10 @@ function drawBgMap(c) {
   { const trees = []; for (const p of PARKS) { let s3 = 11; const r3 = () => { s3 = (s3 * 9301 + 49297) % 233280; return s3 / 233280; };
     for (let i = 0; i < 40; i++) { const tx = p.x0 + r3() * (p.x1 - p.x0), ty = p.y0 + r3() * (p.y1 - p.y0), tr = 8 + r3() * 7; if (!ptIn(tx, ty, p.f) || onRoad(tx, ty, tr) || [MAP.depot, MAP.gen].some(r => r && inRect(tx, ty, [r[0] - tr, r[1] - tr, r[2] + 2 * tr, r[3] + 2 * tr]))) continue; trees.push([tx, ty, tr]); } }
     drawTrees(c, trees); }
+  if (MAP.river) {   // invented quarter 2: a wide river with a lighter bank and a few ripples
+    c.fillStyle = "#142a40"; polyPath(c, MAP.river); c.fill(); c.strokeStyle = "#3a5a74"; c.lineWidth = 3; polyPath(c, MAP.river); c.stroke();
+    c.strokeStyle = "rgba(150,190,230,.12)"; c.lineWidth = 1.2; for (let y = -60; y < H + 60; y += 34) { const x = 590 + 14 * Math.sin(y / 150) + (y % 68 ? 12 : -8); c.beginPath(); c.moveTo(x - 9, y); c.lineTo(x + 9, y); c.stroke(); }
+  }
   for (const f of MAP.water) { c.strokeStyle = "#2f4f6e"; c.lineWidth = 10; c.beginPath(); c.moveTo(f[0], f[1]); for (let i = 2; i < f.length; i += 2) c.lineTo(f[i], f[i + 1]); c.stroke(); }
   c.lineCap = "round"; c.lineJoin = "round";
   const line = (ids) => { c.beginPath(); ids.forEach((i, k) => k ? c.lineTo(MN[i].x, MN[i].y) : c.moveTo(MN[i].x, MN[i].y)); c.stroke(); };
@@ -430,7 +439,7 @@ function drawBgMap(c) {
   const bz = b => { const h = b.house != null ? houses[b.house] : null; return h ? BZ(h) : 5 * (ISO ? 1.5 : 1); };
   c.fillStyle = "rgba(0,0,0,.35)"; for (const b of BLD) { const z = bz(b); for (let k = 0; k <= 1; k += .5) { c.save(); c.translate(SHV.x * z * k, SHV.y * z * k); polyPath(c, b.f); c.fill(); c.restore(); } }   // ground shadows
   for (const b of ISO ? BLD.slice().sort((a, b2) => proj(a.x1, a.y1).y - proj(b2.x1, b2.y1).y) : BLD) {
-    const h = b.house != null ? houses[b.house] : null, fac = h && S.zInd && inRect(h.cx, h.cy, ZONES2.ind.r);
+    const h = b.house != null ? houses[b.house] : null, fac = h && (S.zInd && inRect(h.cx, h.cy, ZONES2.ind.r) || MAP.style === "ind" && h.k === 1 && h.w * h.h > 3000);   // warehouses get the ribbed factory roof
     const z = bz(b), rc = fac ? "#5b6068" : h ? h.roof : "#3c4049";
     for (let k = 0, ks = Math.max(.4, 1.5 / VZ); k < z; k += ks) { c.fillStyle = shade(rc, k < z * .5 ? .5 : .62); c.save(); c.translate(UPV.x * k, UPV.y * k); polyPath(c, b.f); c.fill(); c.restore(); }   // walls: the outline stacked up
     c.save(); c.translate(UPV.x * z, UPV.y * z); c.fillStyle = rc; polyPath(c, b.f); c.fill();
@@ -720,7 +729,7 @@ function resize() {
 let rsP = false; new ResizeObserver(() => { if (rsP) return; rsP = true; requestAnimationFrame(() => { rsP = false; if (cv.offsetWidth !== cssW || cv.offsetHeight !== cssH) resize(); }); }).observe(cv);   // at most once a frame, only for a real size change
 const VSH = () => pbox().w * cssH / cssW;   // projected units visible top to bottom at VZ = 1
 // A little 3D: buildings stand up. Each house keeps its spot on the ground; its roof is drawn BZ units higher and a front wall fills the gap.
-const BZ = h => (!h ? 8 : h.fac ? 16 : h.plot ? 11 : h.poly ? (h.w * h.h > 1400 ? 16 : 11) : facade(h).kind === "flat" ? 19 : 14) * (ISO ? 1.5 : 1);
+const BZ = h => (!h ? 8 : h.fac ? 16 : h.plot ? 11 : h.poly ? (h.k === 2 && MAP.style === "tow" ? 22 + (h.id % 3) * 3 : h.w * h.h > 1400 ? 16 : 11) : facade(h).kind === "flat" ? 19 : 14) * (ISO ? 1.5 : 1);
 // ---------- Building faces (invented quarter): a few shops with a shop window and an awning, some taller flats, the rest plain houses ----------
 // Picked from the house number, so a house always looks the same; the footprints and the street layout do not change.
 const AWN = ["#b8453a", "#2f6fa8", "#3f8a52", "#c0842a", "#7a4f9a"];
@@ -1433,16 +1442,17 @@ if (saved && saved.S) { $("btnStart").textContent = Tx`Nastavi igru (${saved.S.p
 $("btnStart").onclick = () => {
   if (!S.started && saved) { let ok = false; const saved0 = saved; try { ok = load(saved); } catch (e) {} saved = null;
     if (ok) { msg(Tx("Nastavljaš gde si stao.")); setTimeout(() => awayReport(saved0.at), 400); } else { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} resetGame(); msg(Tx("Stara sačuvana igra je bila oštećena, pa kreće nova igra."), true); } }
+  else if (!S.started && IZM) { msg(izIntro()); takeBank(); setTimeout(() => onceTip("iz" + MAP.id, izName(MAP), izIntro()), 900); }
   else if (!S.started) { msg(MAP ? Tx`${partName(MAP.part)}, kvart ${qNum(MAP)}: ${MAP.streets.slice(0, 2).join(", ")}. ${DIST0 === "stari" ? Tx("Stari kvart sa kućama: voli klasično, toplo svetlo.") : Tx("Kvart sa zgradama: voli modernu LED rasvetu.")}` : Tx("Izaberi lampu i dodirni prazno mesto. Razbijene lampe popravi dodirom.")); if (MAP) takeBank(); setTimeout(tutStart, 500); }
   begin();
 };
 // ---------- Map choice on the start card: the invented quarter or real Borča quarters ----------
 const QCW = 66, QCH = 107;
-const partName = k => (BQ.parts.find(p => p[0] === k) || [k, k])[1];
+const partName = k => k === "iz" ? Tx("Izmišljeni grad") : (BQ.parts.find(p => p[0] === k) || [k, k])[1];
 if (MAP && MAP.part === "my" && $("introP")) $("introP").textContent = Tx`Nasledio si kvart u mestu ${partName("my").split(",")[0]}. Generator zuji, a lampe su skoro sve ugašene. Stanari plaćaju kad im je noću svetlo i kad im se lampe sviđaju.`;   // own town: the story starts there, not in Borča
 if (MAP && MAP.part === "my") { const sm = document.querySelector(".logo small"); if (sm) { sm.textContent = partName("my").split(",")[0]; sm.style.cssText = "max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block"; } }   // own town: its name under the logo
-const qNum = q => BQ.q.filter(x => x.part === q.part).indexOf(q) + 1;
-let QPART = MAP ? MAP.part : "c2";
+const qNum = q => q.part === "iz" ? q.num : BQ.q.filter(x => x.part === q.part).indexOf(q) + 1;
+let QPART = MAP && !IZM ? MAP.part : "c2";
 function drawParts() {
   const el = $("qparts"); el.innerHTML = "";
   for (const [k, n] of BQ.parts) { const b = document.createElement("button"); b.type = "button"; b.textContent = n; b.setAttribute("aria-pressed", String(k === QPART)); b.onclick = () => { QPART = k; drawQ(); }; el.appendChild(b); }
@@ -1705,16 +1715,27 @@ function invGoal(saved) {   // how far the invented quarter got: 0 light it, 1 b
   if (!MAP && !saved) return S.goal || 0;
   try { const d = JSON.parse(localStorage.getItem("lightThemUp.save.v2") || "null"); return d && d.S ? d.S.goal || 0 : 0; } catch (e) { return 0; }
 }
-const lvNum = () => 1 + (lvGet().inv ? 1 : 0) + Object.keys(meta().auto).length;
+const lvNum = () => { const L = lvGet(); return 1 + (L.inv ? 1 : 0) + Object.keys(L.iz || {}).length + Object.keys(meta().auto).filter(k => !IZ.some(q => q.id === +k)).length; };
 const lvBonus = n => 100 + 50 * Math.min(10, n - 2);   // level 2: 100 $, then +50 $ per level
 const lvOpen = k => !LV_LOCK[k] || lvGet().inv;
+// ---------- Invented quarters 2 and 3 ----------
+const izName = q => !q ? "" : q.style === "ind" ? Tx("Industrijska zona uz reku") : Tx("Novo naselje sa soliterima");
+const izSub = q => q.style === "ind" ? Tx("Hale, magacini i mračne ulice uz reku. Banda je jača, a stanari plaćaju manje.") : Tx("Visoki soliteri i široki bulevari. Više stanara, ali i više lopova.");
+const izIntro = () => Tx`Kvart ${MAP.num}: ${izName(MAP)}.` + " " + izSub(MAP) + " " + Tx("Cilj: osvetli 90% ulica.");
+const izOpen = i => i === 0 ? lvGet().inv : !!(lvGet().iz || {})[IZ[i - 1].id];
+function izDone() {   // invented quarter 2 or 3 reached 90%: a level, and the next one opens
+  const L = lvGet(); L.iz = L.iz || {}; const first = !L.iz[MAP.id]; L.iz[MAP.id] = true; try { localStorage.setItem(LV_KEY, JSON.stringify(L)); } catch (e) {}
+  const nx = IZ.find(q => q.num === MAP.num + 1), ln = first ? " " + lvUp() : "";
+  banner(Tx("Kvart je rešen!"), Tx`Bonus +150 $.` + ln + " " + (nx ? Tx`Otključan je kvart ${nx.num}: ${izName(nx)}. Pod peharom, u Nivoima.` : Tx("Sledeći izazov: Borča i tvoj grad, pod peharom u Nivoima.")));
+  if (first) setTimeout(() => goalsOpen("lv"), 4500);
+}
 function lvUp() {   // called right after a level is reached; returns the line for the banner
   const n = lvNum(), b = lvBonus(n), m = meta(); m.bank = (m.bank || 0) + b; metaSave(m);
   recSet(r => { r.level = Math.max(r.level || 1, n); });
   return Tx`Nivo ${n}! Sledeći kvart počinješ sa +${b} $.`;
 }
 function drawLevels() {
-  const L = lvGet(), n = lvNum(), m = meta(), g = invGoal(), here = k => k === "inv" ? !MAP : k === "my" ? MAP && MAP.part === "my" : MAP && MAP.part !== "my";
+  const L = lvGet(), n = lvNum(), m = meta(), g = invGoal(), here = k => k === "inv" ? !MAP : k.startsWith("iz") ? IZM && MAP === IZ[+k.slice(2)] : k === "my" ? MAP && MAP.part === "my" : MAP && !IZM && MAP.part !== "my";
   const bq = BQ0.q.length, ba = Object.keys(m.auto).filter(k => BQ.q[k] && BQ.q[k].part !== "my").length;
   const myq = CITYD ? CITYD.q.length : 0, ma = Object.keys(m.auto).filter(k => BQ.q[k] && BQ.q[k].part === "my").length;
   const stage = [Tx("Osvetli kvart do 100%"), Tx("Kupi stari kvart u Prodavnici"), Tx("Osvetli i stari kvart do 100%"), Tx("Ceo kvart zasijao")][Math.min(3, g)];
@@ -1726,7 +1747,9 @@ function drawLevels() {
     (pr ? `<button class="ghost pres-go" type="button">${Tx`Kreni ispočetka (+${(pn + 1) * 10}%)`}</button>` : "") + `</div>`;
   return presCard + `<div class="gl-gift"><span>${Tx`Nivo ${n}`}</span><small>${L.inv ? Tx("Svaki sledeći kvart je teži, a donosi više.") : Tx("Osvetli ceo izmišljeni kvart da pređeš na nivo 2.")}</small></div>` +
     card("inv", "1", Tx("Izmišljeni kvart"), L.inv ? Tx("Gotovo! Ceo kvart zasijao.") : stage, L.inv ? 1 : g / 3, L.inv, Tx("Igraj ovde"), false) +
-    card("borca", "2+", Tx("Borča, prave ulice"), lvOpen("borca") ? Tx`Automatizovano kvartova: ${ba} od ${bq}. Kad kvart zasija, automatizuj ga u Prodavnici i otvara se susedni, teži.` : Tx("Zaključano: prvo osvetli ceo izmišljeni kvart."), ba / bq, ba >= bq, Tx("Izaberi kvart"), !lvOpen("borca")) +
+    IZ.map((q, i) => { const open = izOpen(i), done = !!(L.iz || {})[q.id];
+      return card("iz" + i, String(q.num), izName(q), done ? Tx("Gotovo! Kvart je rešen.") : open ? izSub(q) : i ? Tx`Zaključano: prvo osvetli 90% kvarta ${IZ[i - 1].num}.` : Tx("Zaključano: prvo osvetli ceo izmišljeni kvart."), done ? 1 : 0, done, Tx("Igraj ovde"), !open); }).join("") +
+    card("borca", "4+", Tx("Borča, prave ulice"), lvOpen("borca") ? Tx`Automatizovano kvartova: ${ba} od ${bq}. Kad kvart zasija, automatizuj ga u Prodavnici i otvara se susedni, teži.` : Tx("Zaključano: prvo osvetli ceo izmišljeni kvart."), ba / bq, ba >= bq, Tx("Izaberi kvart"), !lvOpen("borca")) +
     card("my", "★", Tx("Tvoj grad"), !lvOpen("city") ? Tx("Zaključano: prvo osvetli ceo izmišljeni kvart.") : CITYD ? Tx`${esc(CITYD.name)}: automatizovano ${ma} od ${myq}.` : Tx("Upiši svoje mesto i igraj na pravim ulicama."), myq ? ma / myq : 0, myq && ma >= myq, CITYD ? Tx("Izaberi kvart") : Tx("Upiši grad"), !lvOpen("city")) +
     `<p class="gl-note">${Tx("Svaki novi nivo donosi bonus koji nosiš u sledeći kvart.")}</p>`;
 }
@@ -1734,6 +1757,7 @@ $("glBody").addEventListener("click", e => {
   if (e.target.closest(".pres-go")) { presDo(); return; }
   const b = e.target.closest(".lv-go"); if (!b) return; const k = b.dataset.go; goalsClose();
   if (k === "inv") { goMap("fake"); return; }
+  if (k.startsWith("iz")) { goMap("iz:" + k.slice(2)); return; }
   openPicker(); if (k === "my") setTimeout(() => $("mapCity").click(), 50);
 });
 // ---------- Medals (kept for all quarters and towns) and decorations they unlock ----------
@@ -1882,8 +1906,8 @@ function dawnExtra(net) {   // records and collection pieces on the dawn card
 // ---------- City table: the best result in every town played on this device (no server, so it is a personal table) ----------
 const CT_KEY = "lightThemUp.cities";
 const ctGet = () => { try { const d = JSON.parse(localStorage.getItem(CT_KEY) || "{}"); return d && typeof d === "object" ? d : {}; } catch (e) { return {}; } };
-const ctShow = n => n === "~inv" ? Tx("Izmišljeni kvart") : n;
-const ctName = () => !MAP ? "~inv" : MAP.part === "my" && CITYD ? CITYD.name : "Borča";
+const ctShow = n => n === "~inv" ? Tx("Izmišljeni kvart") : n.startsWith("~iz") ? izName(IZ.find(q => "~iz" + q.num === n)) : n;
+const ctName = () => !MAP ? "~inv" : IZM ? "~iz" + MAP.num : MAP.part === "my" && CITYD ? CITYD.name : "Borča";
 const ctScore = c => Math.round(c.cover * 10 + Math.min(c.nights, 100) * 3 + c.pay / 10);   // light first, then how long and how well
 function ctDawn(pay) {   // called every dawn
   const d = ctGet(), k = ctName(), c = Object.assign({cover:0, nights:0, pay:0, lamps:0, t:0}, d[k]);
@@ -2031,7 +2055,7 @@ $("qmap").onclick = e => {
   goMap("borca:" + q.id);
 };
 if (MAP) $("mapBorca").textContent = Tx("Nazad na izmišljeni kvart");
-if (MAP) { $("qbox").hidden = false; drawQ(); }
+if (MAP && !IZM) { $("qbox").hidden = false; drawQ(); }
 function takeBank() { const m = meta(); if (m.bank > 0) { S.money += m.bank; msg(Tx`Doneo si ${m.bank} $ iz prethodnog kvarta.`); } m.bank = 0; metaSave(m); }
 function openPicker() { S.paused = true; setPauseLabel(); ov.hidden = false; $("btnStart").textContent = Tx("Ostani ovde"); $("btnNew2").hidden = true; $("qbox").hidden = false; drawQ(); }
 function autoQuarter() {
@@ -2042,7 +2066,7 @@ function autoQuarter() {
   const m = meta(), rate = Math.max(30, Math.round((S.lastPay || 80) * .4 / 5) * 5); S.autoRate = rate;
   const keep = Math.floor(S.money * .5); m.auto[MAP.id] = rate; m.bank = (m.bank || 0) + keep; S.money = 0; metaSave(m); SFX.win(); save();
   recInc("auto"); const ln = lvUp(); banner(Tx`Kvart ${qNum(MAP)} radi sam!`, Tx`Donosi +${rate} $ svake zore dok igraš u drugim kvartovima. Pola novca (${m.bank} $) nosiš sa sobom, pola ostaje za održavanje. Sledeći kvart je teži.` + " " + ln);
-  setTimeout(openPicker, 2600);
+  setTimeout(IZM ? () => goalsOpen("lv") : openPicker, 2600);
 }
 
 $("btnBackup").onclick = () => { SFX.click(); backupFile(); };
@@ -2288,7 +2312,7 @@ function step(dt) {
   S.t += dt; S.flashCd = Math.max(0, S.flashCd - dt);
   if (S.phase === "night" && S.boAt > 0 && S.phaseT < S.boAt && dt > 0) {   // blackout in all of Borča: only the UPS keeps lamps on
     S.boAt = -1; S.trip = 14 + 2 * Math.min(5, BL); SFX.outage(); S.thiefT = Math.min(S.thiefT, 3);
-    banner((!MAP ? Tx("Nestala struja u celom gradu!") : MAP.part === "my" ? Tx`Nestala struja u celom mestu: ${partName("my").split(",")[0]}!` : Tx("Nestala struja u celoj Borči!")), S.ups ? Tx("UPS baterija drži deo lampi. Banda jedva čeka mrak!") : Tx("Sve lampe su ugašene. UPS baterija iz Prodavnice bi ih držala upaljene."));
+    banner((!MAP ? Tx("Nestala struja u celom gradu!") : MAP.part === "my" ? Tx`Nestala struja u celom mestu: ${partName("my").split(",")[0]}!` : IZM ? Tx("Nestala struja u celom gradu!") : Tx("Nestala struja u celoj Borči!")), S.ups ? Tx("UPS baterija drži deo lampi. Banda jedva čeka mrak!") : Tx("Sve lampe su ugašene. UPS baterija iz Prodavnice bi ih držala upaljene."));
     if (!S.gang.gone) { spawnHood(false); spawnHood(false); }
   }
   if (S.phase === "night" && S.outAt > 0 && S.phaseT < S.outAt && dt > 0) { S.outAt = -1; S.out = 9; SFX.outage(); tip("outage", Tx("Generator štuca!"), Tx("Nekoliko sekundi radi samo pola struje i deo lampi se gasi. Lopovi i banda jedva čekaju mrak!")); msg(Tx("Generator štuca! 9 sekundi pola struje."), true); }
@@ -2403,8 +2427,9 @@ function step(dt) {
     let key = boundY() + "|";
     for (const s of slots) if (isOn(s)) key += s.id + ":" + Math.round(s.x) + ":" + Math.round(s.y) + ":" + Math.round(lr(s)) + ",";
     if (key !== coverKey) { coverKey = key; S.cover = computeCover(); }
-    if (S.started && S.cover >= (MAP ? .9 : 1) && S.goal === 0) { S.goal = 1; S.money += 150; banner(MAP ? Tx("Kvart je rešen!") : Tx("Ceo kvart je osvetljen!"), MAP ? Tx`Bonus +150 $. U Prodavnici ga sad možeš automatizovati (${autoCost()} $): radi sam, a ti prelaziš u susedni kvart.` : Tx("Bonus +150 $. Sledeći cilj: kupi stari kvart.")); }
-    if (S.started && S.cover >= 1 && S.goal === 2) { S.goal = 3; S.money += 300; const w = lvGet(); let ln = ""; if (!w.inv) { w.inv = true; try { localStorage.setItem(LV_KEY, JSON.stringify(w)); } catch (e) {} ln = " " + lvUp(); setTimeout(() => goalsOpen("lv"), 4500); } banner(Tx("Ceo prošireni kvart svetli!"), Tx("Bonus +300 $. Bravo, majstore rasvete!") + ln); }
+    if (S.started && S.cover >= (MAP ? .9 : 1) && S.goal === 0 && IZM) { S.goal = 1; S.money += 150; izDone(); }
+    else if (S.started && S.cover >= (MAP ? .9 : 1) && S.goal === 0) { S.goal = 1; S.money += 150; banner(MAP ? Tx("Kvart je rešen!") : Tx("Ceo kvart je osvetljen!"), MAP ? Tx`Bonus +150 $. U Prodavnici ga sad možeš automatizovati (${autoCost()} $): radi sam, a ti prelaziš u susedni kvart.` : Tx("Bonus +150 $. Sledeći cilj: kupi stari kvart.")); }
+    if (S.started && S.cover >= 1 && S.goal === 2) { S.goal = 3; S.money += 300; const w = lvGet(); let ln = ""; if (!w.inv) { w.inv = true; try { localStorage.setItem(LV_KEY, JSON.stringify(w)); } catch (e) {} ln = " " + lvUp(); setTimeout(() => goalsOpen("lv"), 4500); } banner(Tx("Ceo prošireni kvart svetli!"), Tx("Bonus +300 $. Bravo, majstore rasvete!") + ln + " " + Tx`Otključan je kvart 2: ${izName(IZ[0])}. Pod peharom, u Nivoima.`); }
   }
   // houses: mood of their light and satisfaction that grows while lit
   const tone = {novi:districtTone("novi").bonus, stari:districtTone("stari").bonus};
@@ -2483,7 +2508,7 @@ function step(dt) {
   if (S.phase === "night" && S.night >= GANG_N && S.calm <= 0 && !G.gone && !tut) {   // no gang walks in on its own during the tutorial: its hooligan comes only in its own step
     S.spawnT -= dt;
     if (S.spawnT <= 0) {
-      S.spawnT = Math.max(6, 16 - (S.night - 2) * 1.5) * (60 / Math.max(15, G.presence)) * (1 - G.rage / 200) * (S.unlocked ? .85 : 1) * (S.big ? .5 : 1) * (S.ev && S.ev.type === "hoods" ? .4 : 1) / Math.min(2.2, 1 + .3 * BL) / (1 + .08 * hardLv());
+      S.spawnT = Math.max(6, 16 - (S.night - 2) * 1.5) * (60 / Math.max(15, G.presence)) * (1 - G.rage / 200) * (S.unlocked ? .85 : 1) * (S.big ? .5 : 1) * (S.ev && S.ev.type === "hoods" ? .4 : 1) / Math.min(2.2, 1 + .3 * BL) / (1 + .08 * hardLv()) / (IZM && IZ_GANG[MAP.style] || 1);
       if (G.rage > 50) {
         G.rage -= 20; spawnHood(true); spawnHood(true);
         if (!S.tips.revenge) tip("revenge", Tx("Banda je besna!"), Tx("Previše si ih terao, pa dolaze u osvetu: po dvojica, brži i jače bacaju. Ako ih opet oteraš, bes i prisustvo im padaju."));
@@ -2492,7 +2517,7 @@ function step(dt) {
     }
   }
   for (const h of hoods) updateHood(h, dt);
-  if (S.phase === "night" && S.night >= 2 && dt > 0 && !(S.ev && S.ev.type === "hoods")) { S.thiefT -= dt; if (S.thiefT <= 0) { S.thiefT = rnd(18, 30) * (S.gang.gone ? .8 : 1) * (S.mission && S.mission.type === "thief" && !S.mission.done ? .5 : 1) * (S.big ? .5 : 1); spawnThief(); } }
+  if (S.phase === "night" && S.night >= 2 && dt > 0 && !(S.ev && S.ev.type === "hoods")) { S.thiefT -= dt; if (S.thiefT <= 0) { S.thiefT = rnd(18, 30) * (IZM && IZ_THIEF[MAP.style] || 1) * (S.gang.gone ? .8 : 1) * (S.mission && S.mission.type === "thief" && !S.mission.done ? .5 : 1) * (S.big ? .5 : 1); spawnThief(); } }
   for (const t of thieves) updateThief(t, dt);
   if (dt > 0) { updateSensors(dt); updateSpots(dt); updateStorm(dt); evTick(); }
   if (dt > 0) { updateTraffic(dt); updatePeds(dt); autoDispatch(dt); if (S.tender && (S.tender.type === "park" || S.tender.type === "led")) checkTender(); }
@@ -3856,7 +3881,7 @@ function render() {
   const gl = MAP && S.goal >= 1 ? (S.auto ? Tx("Kvart radi sam") : Tx("Cilj: automatizuj kvart")) : S.goal === 0 ? Tx`Cilj: osvetli ceo kvart (${Math.floor(S.cover * 100)}%)` : S.goal === 1 ? Tx("Cilj: kupi stari kvart") : S.goal === 2 ? Tx`Cilj: osvetli i stari kvart (${Math.floor(S.cover * 100)}%)` : Tx("Svi ciljevi ispunjeni");
   const wl0 = S.phase === "night" && S.tariff > 1 ? Tx("Skupa struja +40%") : "";
   const wl = evLabel() || (S.phase === "night" ? WX_LABEL() : "");
-  const hl = S.phase === "day" ? Tx("Dan: popravke −50%") : S.patrol ? Tx("Patrola obilazi kvart…") : S.calm > 0 ? Tx`Mirno još ${fmtT(S.calm)}` : S.night < GANG_N ? Tx("Huligani dolaze od 2. noći") : BL && S.night === 1 && S.phase === "night" ? (MAP && MAP.part === "my" ? Tx`Težina ${BL + 1}: banda te već zna` : Tx`Težina Borče ${BL + 1}: banda te već zna`) : "";
+  const hl = S.phase === "day" ? Tx("Dan: popravke −50%") : S.patrol ? Tx("Patrola obilazi kvart…") : S.calm > 0 ? Tx`Mirno još ${fmtT(S.calm)}` : S.night < GANG_N ? Tx("Huligani dolaze od 2. noći") : BL && S.night === 1 && S.phase === "night" ? (MAP && (MAP.part === "my" || IZM) ? Tx`Težina ${BL + 1}: banda te već zna` : Tx`Težina Borče ${BL + 1}: banda te već zna`) : "";
   let ly;
   if (compact) {
     ctx.font = "600 12px Barlow, sans-serif"; const chips = [];
@@ -3909,7 +3934,7 @@ function render() {
   }
   ctx = octx;
   { const k = Math.min(1, 640 / osW), wk = W / k, hk = W * osH / osW / k; ctx.setTransform(osc * k, 0, 0, osc * k, 0, 0);   // attribution stays on the screen, not on the map
-  if (MAP) { ctx.font = "600 11px Barlow, sans-serif"; ctx.textAlign = "right"; ctx.fillStyle = "rgba(8,10,20,.7)"; ctx.fillRect(wk - 166, hk - 20, 160, 16); ctx.fillStyle = "#c9cfdb"; ctx.fillText(Tx("© OpenStreetMap saradnici"), wk - 10, hk - 8); ctx.textAlign = "left"; }
+  if (MAP && !IZM) { ctx.font = "600 11px Barlow, sans-serif"; ctx.textAlign = "right"; ctx.fillStyle = "rgba(8,10,20,.7)"; ctx.fillRect(wk - 166, hk - 20, 160, 16); ctx.fillStyle = "#c9cfdb"; ctx.fillText(Tx("© OpenStreetMap saradnici"), wk - 10, hk - 8); ctx.textAlign = "left"; }
   ctx.setTransform(osc * k, 0, 0, osc * k, (ocv.width - W * osc * k) / 2, 0); }   // banners: a box in the middle of the screen, never wider than a phone screen
   if (S.banner) {
     const b = S.banner, k = Math.min(1, 640 / osW), t = (performance.now() - b.t0) / 1000;
@@ -4067,7 +4092,7 @@ for (const id of ["upGen", "upGenFix", "upVan", "upSpeed", "upPlot", "upPatrol"]
 setInterval(() => { if (S.started && !S.paused) save(); }, 4000);
 window.__game = {freeSpot, yardOk, PARKS, MSEG, XS, get MAP() { return MAP; }, spawnThief, CARS, get thieves() { return thieves; }, S, slots, houses, FIXTURES, BULBS, ROUTES, combo, computeCover, moodOf, districtTone, step, routeOpen, spawnHood, scare, tapSlot, save, readSave, load,
   view: () => ({VZ, VX, VY, VSH:VSH(), VH:VH(), W, cssW, PW:pbox().w, ISO}), proj, toWorld, cv2scr, scr2cv, setView: (z, x, y) => setView(z, x, y),
-  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn};
+  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone};
 
 
 // ---------- Map zoom (every map): two fingers pinch and move, one finger or the mouse moves the map, mouse wheel, + − and ⤢ ----------
