@@ -159,7 +159,7 @@ const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:nu
   night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
 const S = DEFAULTS();
 let thieves = [], traffic = [], peds = [];
-const CARS = [{x:119, y:228, v:1, col:"#8a2f2f"}, {x:291, y:625, v:1, col:"#2f5a8a"}, {x:539, y:262, v:1, col:"#c9c9c9"}, {x:200, y:109, v:0, col:"#3d7a4a"}, {x:455, y:321, v:0, col:"#b88a2f"}, {x:240, y:609, v:0, col:"#5a3d7a"}];   // parked at the kerb, half on the sidewalk, clear of the traffic lanes
+const CARS = [{x:119, y:228, v:1, col:"#8a2f2f"}, {x:291, y:625, v:1, col:"#2f5a8a"}, {x:539, y:262, v:1, col:"#c9c9c9"}, {x:200, y:109, v:0, col:"#3d7a4a"}, {x:405, y:321, v:0, col:"#b88a2f"}, {x:240, y:609, v:0, col:"#5a3d7a"}];   // parked at the kerb, half on the sidewalk, clear of the traffic lanes
 const THIEF = {work:7, steal:15, reward:20};
 // Harder nights (from night 6): a gang boss, a saboteur who sneaks to the generator, blackouts in the invented quarter too
 const HARD_FROM = 6;
@@ -2657,12 +2657,13 @@ const quadAt = (pts, u0, u1, v0, v1) => { const L = (A, B, t) => ({x:A.x + (B.x 
   const b0 = L(pts[0], pts[1], u0), b1 = L(pts[0], pts[1], u1), t0 = L(pts[3], pts[2], u0), t1 = L(pts[3], pts[2], u1);
   return [L(b0, t0, v0), L(b1, t1, v0), L(b1, t1, v1), L(b0, t0, v1)]; };
 const fillQ = (q, f) => { ctx.fillStyle = f; ctx.beginPath(); ctx.moveTo(q[0].x, q[0].y); for (let k = 1; k < 4; k++) ctx.lineTo(q[k].x, q[k].y); ctx.closePath(); ctx.fill(); };
+let vNoShadow = false;   // set while a parked car is drawn a second time (its shadow is already on the road)
 // A whole vehicle. kind: car, taxi, police, truck, van. o = the object (for smooth turning), lights: "off" | "on" | "brake".
 function drawVehicle(o, x, y, ang, kind, col, lights, extra) {
   const SZ = {truck:[15, 6.5], van:S.crane ? [16, 7.6] : [14, 7], bus:[21, 6.6], small:[8.4, 4.7], wagon:[11, 5.1]}[kind] || [10, 5], L0 = SZ[0], W0 = SZ[1];
   const G = 1.3, k = G * Math.min(o && o.state === "home" ? 1 : 9, vSize(L0 * G)), L = L0 * k, Wd = W0 * k, a = o ? smoothAng(o, ang) : ang, c = Math.cos(a), s = Math.sin(a), Z = (ISO ? 1.35 : 1) * k;
   // layer 1: soft shadow on the road + wheels
-  ctx.save(); ctx.translate(x + SHV.x * 3 * Z, y + SHV.y * 3 * Z); ctx.rotate(a); ctx.fillStyle = "rgba(0,0,0,.42)"; ctx.beginPath(); ctx.roundRect(-L - 1.5, -Wd - 1.5, 2 * L + 3, 2 * Wd + 3, 4 * k); ctx.fill(); ctx.restore();
+  if (!vNoShadow) { ctx.save(); ctx.translate(x + SHV.x * 3 * Z, y + SHV.y * 3 * Z); ctx.rotate(a); ctx.fillStyle = "rgba(0,0,0,.42)"; ctx.beginPath(); ctx.roundRect(-L - 1.5, -Wd - 1.5, 2 * L + 3, 2 * Wd + 3, 4 * k); ctx.fill(); ctx.restore(); }
   ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = "#0d0e12";
   if (Math.abs(-s * VDN.x + c * VDN.y) < .1) for (const sx of [-.6, .62]) for (const sy of [-1, 1]) { ctx.beginPath(); ctx.ellipse(L * sx, sy * (Wd - .3 * k), 2.6 * k, 1.5 * k, 0, 0, 6.28); ctx.fill(); }   // wheels on the road only when no side is in view (else the side wheels show, and these peeked out as extra wheels)
   ctx.restore();
@@ -2822,6 +2823,12 @@ function drawPeds() {
       ctx.fillStyle = "rgba(255,255,255,.92)"; ctx.beginPath(); ctx.arc(bx, bY, 6, 0, 6.28); ctx.fill(); ctx.beginPath(); ctx.moveTo(bx - 2, bY + 4); ctx.lineTo(bx, bY + 8); ctx.lineTo(bx + 2, bY + 4); ctx.fill();
       ctx.font = "800 10px Barlow, sans-serif"; ctx.textAlign = "center"; ctx.fillStyle = p.mood > 0 ? "#e11d48" : "#475569"; ctx.fillText(p.mood > 0 ? "♥" : "?", bx, bY + 3.5); });
   }
+  // a person walking behind a parked car: draw the car again over them, so they pass behind it instead of standing on its roof
+  const dep = (x, y) => x * VDN.x + y * VDN.y;
+  vNoShadow = true;
+  for (const c of CARS) { if (c.gone || c.y > boundY()) continue;
+    if (peds.some(p => !p.sitting && Math.hypot(p.x - c.x, p.y - c.y) < 32 && dep(p.x, p.y) < dep(c.x, c.y))) drawVehicle(null, c.x, c.y, c.ang != null ? c.ang : c.v ? Math.PI / 2 : 0, "car", c.col, "off"); }
+  vNoShadow = false;
 }
 
 // ---------- Life around the light: stray cats and dogs sit under lamps, moths circle the bulbs, people on park benches and at a café ----------
@@ -3569,7 +3576,7 @@ function drawSpots() {
     } else {
       ctx.fillStyle = "#58607a"; ctx.fillRect(-12, -4, 24, 7);
       ctx.fillStyle = o.lit || !night ? "rgba(190,225,255,.85)" : "rgba(70,90,120,.8)"; ctx.fillRect(-10, -3, 20, 3);
-      ctx.fillStyle = "#2f80ed"; ctx.fillRect(12, -10, 6, 6); ctx.fillStyle = "#fff"; ctx.font = "800 5px Barlow, sans-serif"; ctx.textAlign = "center"; ctx.fillText("B", 15, -5.5);
+      ctx.fillStyle = "#8d96a6"; ctx.fillRect(14.6, -4, .8, 6); ctx.fillStyle = "#2f80ed"; ctx.fillRect(12, -11, 6, 7); ctx.fillStyle = "#fff"; ctx.fillRect(13, -10, 4, 3.6); ctx.fillStyle = "#2f80ed"; ctx.fillRect(13.6, -9.4, 1.2, 1.4); ctx.fillRect(15.2, -9.4, 1.2, 1.4); ctx.fillStyle = "#fff"; ctx.fillRect(13.4, -6.2, .9, .9); ctx.fillRect(15.7, -6.2, .9, .9);   // bus stop sign on a pole: a little bus
     }
     ctx.restore();
     if (night) { ctx.font = "700 10px Barlow, sans-serif"; ctx.textAlign = "center"; const t = o.lit ? "$" : "?", c = o.lit ? "#7ed39a" : "#ff9d8f";
