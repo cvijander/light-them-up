@@ -1361,7 +1361,8 @@ $("btnHint").onclick = () => {
   msg(Tx`Savet: ovde ${m.name} daje +${coverGain(b.s, m)}% svetla. ${why}`, mood < 0);
 };
 $("btnNoTool").onclick = () => setTool(null);
-$("upGen").onclick = () => { const c = GEN_COST[S.genLv]; if (c && S.money >= c) { S.money -= c; S.led.buy += c; S.genLv++; S.genHp = 1; msg(Tx`Novi generator nivo ${S.genLv + 1}: kapacitet ${GEN_CAP[S.genLv]}, ispravnost 100%.`); save(); } };
+function buyGen() { const c = GEN_COST[S.genLv]; if (!(c && S.money >= c)) return false; S.money -= c; S.led.buy += c; S.genLv++; S.genHp = 1; msg(Tx`Novi generator nivo ${S.genLv + 1}: kapacitet ${GEN_CAP[S.genLv]}, ispravnost 100%.`); save(); return true; }
+$("upGen").onclick = buyGen;
 const genFixCost = () => S.genHp >= .995 ? null : Math.ceil((1 - S.genHp) * 90 * (S.phase === "day" ? .5 : 1));
 $("upGenFix").onclick = () => { const c = genFixCost(); if (c != null && S.money >= c) { S.money -= c; S.led.buy += c; S.genHp = 1; msg(Tx("Generator je servisiran: 100% ispravan.")); float(29 + GOFF.x, 140 + GOFF.y, Tx("Generator 100%"), "#7ed39a", true); save(); } };
 $("upVan").onclick = () => { const c = VAN_COST[vans.length - 1]; if (c && S.money >= c) { S.money -= c; S.led.buy += c; addVan(); msg(Tx`Novo servisno vozilo. Sada ih imaš ${vans.length}.`); save(); } };
@@ -1377,7 +1378,7 @@ $("upSensor").onclick = () => armAddon("sensor");
 $("upGlass").onclick = () => armAddon("glass");
 $("dawnOk").onclick = () => { $("dawn").hidden = true; };
 $("awayOk").onclick = () => { $("away").hidden = true; };
-$("gwOk").onclick = () => genWarnClose(false); $("gwShop").onclick = () => genWarnClose(true); $("gwGo").onclick = () => genWarnClose(false, true);
+$("gwOk").onclick = () => genWarnClose(false); $("gwShop").onclick = () => { if (gwBuy && buyGen()) genWarnClose(false, true); else genWarnClose(true); };   // enough money: one tap buys the generator (and installs the lamp that was waiting) $("gwGo").onclick = () => genWarnClose(false, true);
 $("upTrafo").onclick = () => { const c = TRAFO_COST[S.trafo || 0]; if (S.genLv >= 3 && c && S.money >= c) { S.money -= c; S.led.buy += c; S.trafo = (S.trafo || 0) + 1; SFX.buy(); msg(Tx`Nova trafostanica: kapacitet je sada ${genCap()}.`); save(); } };
 $("upSolar").onclick = () => { if (S.unlocked && !S.solar && S.money >= SOLAR_COST) { S.money -= SOLAR_COST; S.led.buy += SOLAR_COST; S.solar = true; SFX.buy(); msg(Tx`Solarni paneli: kapacitet ${genCap()}, struja 30% jeftinija.`); save(); } };
 $("upGuard").onclick = () => { if (!S.guard && S.money >= GUARD_COST) { S.money -= GUARD_COST; S.led.buy += GUARD_COST; S.guard = true; SFX.buy(); msg(Tx("Čuvar generatora: ograda i čuvar hvataju diverzanta pre nego što ugasi struju.")); save(); } };
@@ -2120,9 +2121,11 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) { hid
 window.addEventListener("pagehide", save);
 
 const UP_ICO = {upCrane:"crane", upArmor:"armor", upInd:"factory", upCen:"center", upHeat:"heat", upFixAll:"fixall", upSensor:"sensor", upGlass:"glass", upDispatch:"dispatch", upSvcBulb:"fixall", upMgr:"wrench", upLoan:"bank", upTender:"tender", upGen:"gen", upTrafo:"bolt", upSolar:"sun", upUps:"ups", upGuard:"armor", upGenFix:"wrench", upVan:"van", upSpeed:"van", upPlot:"plot"};
+const setH = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };   // rewrite a button only when its text changes: a rewrite in the middle of a tap swallowed the click on the phone
 function setUp(el, title, desc, cost) {
   const can = cost != null && S.money >= cost, ic = UP_ICO[el.id];
-  el.innerHTML = Tx`<b>${ic ? svgI(SHOP_ICO[ic] || TY_ICO[ic], "svg-ico up-ico") : ""}${title}</b><span>${desc}</span><span>${cost == null ? Tx("Maksimum") : Tx`<em>${cost} $</em>`}</span>`;
+  const h = Tx`<b>${ic ? svgI(SHOP_ICO[ic] || TY_ICO[ic], "svg-ico up-ico") : ""}${title}</b><span>${desc}</span><span>${cost == null ? Tx("Maksimum") : Tx`<em>${cost} $</em>`}</span>`;
+  setH(el, h);
   el.disabled = cost == null; el.classList.toggle("cant", cost != null && !can);
 }
 let lastSub = false;
@@ -2170,9 +2173,9 @@ function updateUI() {
   setUp($("upUps"), Tx("UPS baterija"), S.ups ? Tx`Drži svetla ${UPS_SEC}s kad generator stane. Puni se danju` : Tx`Kad generator štucne ili osigurač iskoči, drži svetla još ${UPS_SEC}s`, S.ups ? null : UPS_COST);
   { const id = S.svcBulb || "auto", B = BULBS[id];
     setUp($("upSvcBulb"), Tx("Servis stavlja"), id === "auto" ? Tx("Istu sijalicu, a štedljivu kad je generator preko 85%. Dodirni da promeniš") : id === "same" ? Tx("Istu sijalicu kakva je bila. Dodirni da promeniš") : Tx`${B.name}: struja ${B.power}, vek ${B.life}s. Dodirni da promeniš`, 0);
-    const e = $("upSvcBulb"); e.disabled = false; e.classList.remove("cant"); e.querySelector("span:last-child").innerHTML = `<span class="sw on">${esc(svcName(id))}</span>`; }
+    const e = $("upSvcBulb"); e.disabled = false; e.classList.remove("cant"); setH(e.querySelector("span:last-child"), `<span class="sw on">${esc(svcName(id))}</span>`); }
   setUp($("upDispatch"), Tx("Auto-dispečing"), S.dispatch ? (S.dispOff ? Tx("Isključen: dodirni da ga uključiš") : Tx("Servis sam ide na kvarove. Dodirni da isključiš")) : Tx("Servis sam popravlja lampe čim ima para"), S.dispatch ? null : DISPATCH_COST);
-  if (S.dispatch) { const e = $("upDispatch"); e.disabled = false; e.classList.toggle("toggle-off", S.dispOff); e.querySelector("span:last-child").innerHTML = S.dispOff ? Tx('<span class="sw">ISKLJ</span>') : Tx('<span class="sw on">UKLJ</span>'); } else $("upDispatch").classList.remove("toggle-off");
+  if (S.dispatch) { const e = $("upDispatch"); e.disabled = false; e.classList.toggle("toggle-off", S.dispOff); setH(e.querySelector("span:last-child"), S.dispOff ? Tx('<span class="sw">ISKLJ</span>') : Tx('<span class="sw on">UKLJ</span>')); } else $("upDispatch").classList.remove("toggle-off");
   { const fl = fixList(), tot = fl.reduce((a, f) => a + f.cost, 0);
     setUp($("upFixAll"), Tx("Popravi / zameni sve"), fl.length ? Tx`${fl.length} lamp${fl.length === 1 ? "a" : "i"}: razbijene, izgorele i ispod 20% veka` : Tx("Sve lampe su ispravne"), fl.length ? tot : null);
     if (!fl.length) $("upFixAll").querySelector("span:last-child").textContent = Tx("Nema posla"); }
@@ -2189,17 +2192,17 @@ function updateUI() {
   setUp($("upCen"), Tx("Centar · Šetalište"), S.zCen ? Tx("+40% prihoda, vole toplo svetlo") : Tx("+40% prihoda, traži fenjere i klasične stubove"), S.zCen ? null : ZONES2.cen.cost);
   for (const id of ["upCrane", "upArmor", "upInd", "upCen"]) if ($(id).disabled) $(id).querySelector("span:last-child").textContent = Tx("Kupljeno");
   setUp($("upHeat"), Tx("Toplotna mapa zadovoljstva"), Tx("Kuće obojene po zadovoljstvu: zeleno srećni, crveno nezadovoljni (taster H)"), null);
-  { const e = $("upHeat"); e.disabled = false; e.querySelector("span:last-child").innerHTML = S.heat ? Tx('<span class="sw on">UKLJ</span>') : Tx('<span class="sw">ISKLJ</span>'); }
+  { const e = $("upHeat"); e.disabled = false; setH(e.querySelector("span:last-child"), S.heat ? Tx('<span class="sw on">UKLJ</span>') : Tx('<span class="sw">ISKLJ</span>')); }
   { const n = Object.keys(S.mgr).length, free = MGR_AREAS().filter(([a]) => !S.mgr[a]).length;
     setUp($("upMgr"), Tx("Majstor za deo kvarta"), n ? Tx`Imaš ${n}: ${Object.keys(S.mgr).map(mgrName).join(", ")}. Plata ${MGR_WAGE} $ po zori.` : Tx`Sam održava jedan deo kvarta: popravlja i menja istrošene sijalice danju, upola cene. Plata ${MGR_WAGE} $ po zori.`, free && n < MGR_COST.length ? MGR_COST[n] : null); }
   setUp($("upLoan"), Tx("Kredit u banci"), S.loan > 0 ? Tx`Dug ${S.loan} $, rata ${LOAN_RATE} $ svake zore` : Tx`+${LOAN_AMOUNT} $ odmah, vraćaš ${LOAN_BACK} $ u ratama`, null);
-  { const e = $("upLoan"); e.disabled = S.loan > 0; e.querySelector("span:last-child").innerHTML = S.loan > 0 ? Tx("Otplaćuješ") : Tx`<em>+${LOAN_AMOUNT} $</em>`; e.classList.remove("cant"); }
-  { const e = $("upTender"), T = S.tender; e.innerHTML = Tx`<b>${svgI(TY_ICO.tender, "svg-ico up-ico")}Gradski tender</b><span>${T ? tenderText(T) : S.night < 3 ? Tx("Grad nudi tendere od 3. noći") : Tx("Novi tender stiže uskoro")}</span><span>${svgI(TY_ICO.star, "svg-ico up-ico")}${starStr(stars())} ${S.rep}/100 · ${STAR_PERK[stars() - 1]} · struja −${Math.round(repDiscount() * 100)}%</span>`; e.disabled = false; }
+  { const e = $("upLoan"); e.disabled = S.loan > 0; setH(e.querySelector("span:last-child"), S.loan > 0 ? Tx("Otplaćuješ") : Tx`<em>+${LOAN_AMOUNT} $</em>`); e.classList.remove("cant"); }
+  { const e = $("upTender"), T = S.tender; setH(e, Tx`<b>${svgI(TY_ICO.tender, "svg-ico up-ico")}Gradski tender</b><span>${T ? tenderText(T) : S.night < 3 ? Tx("Grad nudi tendere od 3. noći") : Tx("Novi tender stiže uskoro")}</span><span>${svgI(TY_ICO.star, "svg-ico up-ico")}${starStr(stars())} ${S.rep}/100 · ${STAR_PERK[stars() - 1]} · struja −${Math.round(repDiscount() * 100)}%</span>`); e.disabled = false; }
   setUp($("upGenFix"), Tx("Servis generatora"), Tx`Ispravnost ${Math.round(S.genHp * 100)}%. Najduže traje na 80–85% opterećenja`, genFixCost());
   setUp($("upVan"), Tx("Servisno vozilo"), Tx`Imaš ${vans.length} od 4 · plata +20 $ po zori`, VAN_COST[vans.length - 1]);
   setUp($("upSpeed"), Tx("Brža vozila i majstori"), Tx`Brzina ${Math.round(SPEED_MULT[S.speedLv] * 100)}% · plata +10 $ po zori · sad plate ${wageOf()} $`, SPEED_COST[S.speedLv]);
   { const e = $("upPatrol"), busy = S.patrol || S.calm > 0;
-    e.innerHTML = Tx`<b>${svgI(SHOP_ICO.van, "svg-ico up-ico")}Patrola</b><span>${S.patrol ? Tx("Obilazi kvart…") : S.calm > 0 ? Tx`Kvart je miran još ${Math.ceil(S.calm)} s` : S.phase !== "night" ? Tx("Izlazi samo noću") : Tx("Obiđe kvart, pa 30 s nema huligana")}</span><span><em>${PATROL.cost} $</em></span>`;
+    setH(e, Tx`<b>${svgI(SHOP_ICO.van, "svg-ico up-ico")}Patrola</b><span>${S.patrol ? Tx("Obilazi kvart…") : S.calm > 0 ? Tx`Kvart je miran još ${Math.ceil(S.calm)} s` : S.phase !== "night" ? Tx("Izlazi samo noću") : Tx("Obiđe kvart, pa 30 s nema huligana")}</span><span><em>${PATROL.cost} $</em></span>`);
     e.disabled = !!busy || S.phase !== "night"; e.classList.toggle("cant", S.money < PATROL.cost); }
   if (MAP) { setUp($("upPlot"), S.auto ? Tx("Kvart radi sam") : Tx("Automatizuj kvart"), S.auto ? Tx`+${S.autoRate || 0} $ svake zore u drugim kvartovima` : S.goal >= 1 ? Tx("Kvart radi sam, a ti prelaziš u susedni") : Tx`Prvo osvetli 90% ulica (sad ${Math.floor(S.cover * 100)}%)`, autoCost());
     if (S.auto) { const e = $("upPlot"); e.disabled = false; e.classList.remove("cant"); e.querySelector("span:last-child").textContent = Tx("Izaberi kvart"); } else if (S.goal < 1) $("upPlot").classList.add("cant"); }
@@ -2952,6 +2955,7 @@ function genWarn(after) {
   el.querySelector(".dn-t").textContent = over ? Tx("Ej, montiraš lampe preko jačine generatora!") : Tx`Generator je na ${Math.round(S.load * 100)}%!`;
   el.querySelector(".gw-sub").textContent = over ? Tx`Sa ovom lampom kvart bi trošio ${pw(after)} od ${genCap()} struje (${Math.round(after / genCap() * 100)}%).` : Tx`Lampe troše ${pw(S.used)} od ${genCap()} struje. Uskoro ti treba jači generator.`;
   $("gwGo").hidden = !over; $("gwOk").textContent = over ? Tx("Odustani") : Tx("Kasnije");
+  gwBuy = can; $("gwShop").textContent = can ? Tx`Kupi jači generator (${c} $)` : Tx("Otvori prodavnicu");
   const notes = [
     over ? Tx("Preko 100% iskače osigurač i ceo kvart se gasi na nekoliko sekundi, a lopovi i banda to jedva čekaju. Preko 110% nova lampa uopšte ne svetli.")
       : Tx("Kad se generator napuni, nove lampe neće svetleti. Preko 100% iskače osigurač i nastaje mrak, a lopovi i banda to jedva čekaju."),
@@ -2967,14 +2971,14 @@ function genWarn(after) {
   el.querySelector(".dn-notes").innerHTML = notes.map(t => `<li>${t}</li>`).join("");
   gwWas = S.paused; S.paused = true; setPauseLabel(); el.hidden = false; SFX.outage(); save();
 }
-let gwWas = false;
+let gwWas = false, gwBuy = false;
 function genWarnClose(shop, go) {
   $("genWarn").hidden = true; S.paused = gwWas; setPauseLabel();
   const p = gwPend; gwPend = null;
   if (go && p && !p.s.job) order(p.s, "install", p.m, p.cost, true);
   if (!shop) return;
   if (mq.matches) setShop(true); else setSide(false);
-  const b = $("upGen"); setTimeout(() => { b.scrollIntoView({block:"center", behavior:"smooth"}); b.classList.add("tut-hi"); setTimeout(() => b.classList.remove("tut-hi"), 5000); }, 300);
+  const b = $("upGen"); setTimeout(() => { b.scrollIntoView({block:"center"}); b.classList.add("tut-hi"); setTimeout(() => b.classList.remove("tut-hi"), 5000); }, 300);
 }
 
 // ---------- "While you were away": a short report when the player comes back after 5+ minutes ----------
@@ -3903,7 +3907,7 @@ for (const id of ["upGen", "upGenFix", "upVan", "upSpeed", "upPlot", "upPatrol"]
 setInterval(() => { if (S.started && !S.paused) save(); }, 4000);
 window.__game = {freeSpot, yardOk, PARKS, MSEG, XS, get MAP() { return MAP; }, spawnThief, CARS, get thieves() { return thieves; }, S, slots, houses, FIXTURES, BULBS, ROUTES, combo, computeCover, moodOf, districtTone, step, routeOpen, spawnHood, scare, tapSlot, save, readSave, load,
   view: () => ({VZ, VX, VY, VSH:VSH(), VH:VH(), W, cssW, PW:pbox().w, ISO}), proj, toWorld, cv2scr, scr2cv, setView: (z, x, y) => setView(z, x, y),
-  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, spawnBoss, spawnSab, colGive, planHard, hardLv};
+  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn};
 
 
 // ---------- Map zoom (every map): two fingers pinch and move, one finger or the mouse moves the map, mouse wheel, + − and ⤢ ----------
