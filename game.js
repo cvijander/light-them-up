@@ -500,8 +500,40 @@ function coverPts() { if (MAP) return COVER_PTS; const by = boundY(); if (by !==
 function newLamp(m, life = 1) { return {m, life, hp:LAMP_HP, state:"ok", order:S.order++, powered:false}; }
 // Vans park in the bays of the SERVIS lot (between its painted lines), facing the way out; they drive in and out through the gate on the street.
 const vanGate = v => MAP ? {x:DEPOT.x, y:DEPOT.y} : {x:DEPOT.x, y:v.home.y};
-const vanRoute = (v, q) => v.state === "home" ? [vanGate(v), ...route(vanGate(v), q)] : route(v, q);
-const vanBack = v => [...route(v, vanGate(v)), {x:v.home.x, y:v.home.y}];
+const vanRoute = (v, q) => smoothRoute(v, v.state === "home" ? [vanGate(v), ...route(vanGate(v), q)] : route(v, q));
+const vanBack = v => smoothRoute(v, route(v, vanGate(v)), {x:v.home.x, y:v.home.y});
+// Turns like a real car: a corner becomes a curve (the van steers through it, slowing a little), a U-turn becomes a loop
+// across the street, and at the depot it drives past the gate and backs into its bay (sl = speed factor, rev = reversing).
+function smoothRoute(v, pts, bay) {
+  const out = [], R = 20, unit = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; return {x:dx / l, y:dy / l, l}; };
+  const add = (x, y, sl = 1, rev) => { const q = {x, y}; if (sl < 1) q.sl = sl; if (rev) q.rev = true; out.push(q); };
+  const bez = (A, C, B, sl, rev, skip0) => { const n = Math.max(3, Math.ceil((Math.hypot(C.x - A.x, C.y - A.y) + Math.hypot(B.x - C.x, B.y - C.y)) / 3));
+    for (let i = skip0 ? 1 : 0; i <= n; i++) { const t = i / n, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t; add(a * A.x + b * C.x + c * B.x, a * A.y + b * C.y + c * B.y, sl, rev); } };
+  const loop = (B, f) => { const n = {x:f.y, y:-f.x}, D = 16, r = 5;   // U-turn: out ahead and across to the other side of the street, nose back the way it came
+    for (let i = 1; i <= 14; i++) { const a = Math.PI * i / 14; add(B.x + f.x * D * Math.sin(a) + n.x * r * (1 - Math.cos(a)), B.y + f.y * D * Math.sin(a) + n.y * r * (1 - Math.cos(a)), .5); } };
+  const L = [{x:v.x, y:v.y}];
+  for (const q of pts) { const b = L[L.length - 1]; if (Math.hypot(q.x - b.x, q.y - b.y) > .5) L.push({x:q.x, y:q.y}); }
+  const h = isFinite(v.va) ? v.va : v.ang || 0; let fin = {x:Math.cos(h), y:Math.sin(h)};
+  for (let i = 0; i < L.length; i++) {
+    const B = L[i], last = i === L.length - 1;
+    const u1 = i ? unit(L[i - 1], B) : {x:fin.x, y:fin.y, l:0};
+    if (last) { if (i) add(B.x, B.y); fin = u1; break; }
+    const u2 = unit(B, L[i + 1]), th = Math.acos(clamp(u1.x * u2.x + u1.y * u2.y, -1, 1));
+    if (th > 2.3) { if (i) add(B.x, B.y); loop(B, u1); if (u2.l > 50) add(B.x - u1.x * 30, B.y - u1.y * 30, .8); continue; }   // then ease back to the middle of the street
+    if (th < .05) { if (i) add(B.x, B.y); continue; }
+    if (!i) { const k = Math.min(10, u2.l * .5); bez(B, {x:B.x + u1.x * k, y:B.y + u1.y * k}, {x:B.x + u2.x * k, y:B.y + u2.y * k}, .7, false, true); continue; }   // starts off at an angle: steer onto the street
+    const t = Math.min(R * Math.tan(th / 2), u1.l * .5, u2.l * .5);
+    bez({x:B.x - u1.x * t, y:B.y - u1.y * t}, B, {x:B.x + u2.x * t, y:B.y + u2.y * t}, th > .8 ? .7 : 1);
+  }
+  if (bay) {
+    const G = L[L.length - 1], w = unit(G, bay);
+    if (w.l > 4 && Math.abs(fin.x * w.x + fin.y * w.y) < .75) {   // came along the street: pull past the gate, then back in
+      const P1 = {x:G.x + fin.x * 18, y:G.y + fin.y * 18}, k = Math.min(14, w.l * .5);
+      add(P1.x, P1.y, .6); bez(P1, G, {x:G.x + w.x * k, y:G.y + w.y * k}, .4, true, true); add(bay.x, bay.y, .4, true);
+    } else add(bay.x, bay.y, .6);
+  }
+  return out;
+}
 function addVan() { const i = vans.length, hm = {x:DEPR.x + 31, y:DEPR.y + 35 + (i % 4) * 22}, v = {i, x:hm.x, y:hm.y, home:hm, path:[], state:"home", job:null, t:0}; const g = vanGate(v); v.ang = v.homeAng = g.x < hm.x ? Math.PI : 0; vans.push(v); }   // straight in its bay, nose toward the street
 function startLamps() {
   if (MAP) return startLampsMap();
@@ -2387,11 +2419,11 @@ function step(dt) {
       } else if (v.state !== "home" && v.state !== "return") { v.path = vanBack(v); v.state = "return"; }
     }
     if (v.state === "drive" || v.state === "return") {
-      let st = spd * dt * (v.tf ?? 1);
-      if (v.path.length && v.va != null) { const q = v.path[0], d = Math.atan2(q.y - v.y, q.x - v.x) - v.va; const dd = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.hypot(q.x - v.x, q.y - v.y) > 2 && Math.abs(dd) > 1.2) { st = 0; v.ang = v.va + dd; v.va += Math.sign(dd) * Math.min(Math.abs(dd), 4 * dt); } }   // a sharp turn (leaving the depot, U-turn): turn on the spot first, don't spin while driving. It turns here in the simulation (it used to wait for the drawing, and a van whose heading never changed stood still forever)
+      let st = spd * dt * (v.tf ?? 1) * (v.path.length && v.path[0].sl || 1);
+      if (v.path.length && v.va != null && !v.path[0].rev) { const q = v.path[0], d = Math.atan2(q.y - v.y, q.x - v.x) - v.va; const dd = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.hypot(q.x - v.x, q.y - v.y) > 2 && Math.abs(dd) > 1.2) { st = 0; v.ang = v.va + dd; v.va += Math.sign(dd) * Math.min(Math.abs(dd), 4 * dt); } }   // a sharp turn (leaving the depot, U-turn): turn on the spot first, don't spin while driving. It turns here in the simulation (it used to wait for the drawing, and a van whose heading never changed stood still forever)
       while (st > 0 && v.path.length) {
         const q = v.path[0], dx = q.x - v.x, dy = q.y - v.y, d = Math.hypot(dx, dy);
-        if (d > .01) v.ang = Math.atan2(dy, dx);
+        if (d > .01) v.ang = q.rev ? Math.atan2(-dy, -dx) : Math.atan2(dy, dx);   // backing up: the nose points away from where it goes
         if (d <= st) { v.x = q.x; v.y = q.y; v.path.shift(); st -= d; } else { v.x += dx / d * st; v.y += dy / d * st; st = 0; }
       }
       if (!v.path.length) { if (v.state === "drive") { v.state = "work"; v.t = WORK_TIME / SPEED_MULT[S.speedLv] * (S.crane && v.job.type === "install" && v.job.m.kind === "ulica" ? .5 : 1); } else { v.state = "home"; v.ang = v.homeAng; } }   // back in its bay: it turns to face the street like the others
@@ -2539,7 +2571,8 @@ function keepDistance(dt) {
       f = Math.min(f, clamp((g - 2) / (m.pri > 2 ? 40 : 20), 0, 1));
     }
     o.tf = f;
-    if (!m.car) { const t = (o.dodgeT || 0) > 0 ? o.dodgeS : 0, z = o.dz || 0; o.dz = z + clamp(t - z, -22 * dt, 22 * dt); o.dodgeT = Math.max(0, (o.dodgeT || 0) - dt); }   // eased: it steers aside, it doesn't jump
+    if (!m.car) { const t = (o.dodgeT || 0) > 0 ? o.dodgeS : 0, z = o.dz || 0; if (m.mv) o.dz = z + clamp(t - z, -22 * dt, 22 * dt); o.dodgeT = Math.max(0, (o.dodgeT || 0) - dt);   // eased: it steers aside, it doesn't jump; standing still it doesn't slide sideways
+      o.yaw = m.mv && dt > 0 ? clamp(Math.atan2((o.dz - z) / dt, 92 * Math.max(.3, o.tf)), -.35, .35) : 0; }   // and the nose turns the way it moves over, so it doesn't float sideways like a boat
     o.bT = f < .25 ? (o.bT || 0) + dt : Math.max(0, (o.bT || 0) - dt * 2);
     if (o.bT > (mutual ? 1.2 : 3.5)) { o.bT = 0; o.ghostT = 1.6; o.tf = 1; }   // stuck: squeeze past instead of standing there forever
   }
@@ -3593,7 +3626,7 @@ function render() {
   shiftV(1);   // draw vans and the patrol where they steer aside, then put them back on their route
   for (const v of vans) drawVan(v);
   if (S.patrol) {
-    const P = S.patrol; drawVehicle(P, P.x, P.y, P.ang, "police", "#eef1f6", S.phase === "night" ? "on" : "off");   // the patrol is a 3D police car with a flashing light bar
+    const P = S.patrol; drawVehicle(P, P.x, P.y, P.ang + (P.yaw || 0), "police", "#eef1f6", S.phase === "night" ? "on" : "off");   // the patrol is a 3D police car with a flashing light bar
   }
   for (const v of vans) {
     if (v.state === "work") { const onb = (performance.now() / 250 | 0) % 2; ctx.fillStyle = onb ? "#ffb02e" : "#7a4b0a"; ctx.shadowColor = "#ffb02e"; ctx.shadowBlur = onb ? 10 : 0; ctx.beginPath(); ctx.arc(v.x, v.y, 3, 0, 6.28); ctx.fill(); ctx.shadowBlur = 0; }
@@ -3816,7 +3849,7 @@ function drawVan(v) {
     for (const sy of [-4, 4]) { ctx.beginPath(); ctx.moveTo(12, sy - 1.2); ctx.lineTo(52, sy * 2.6 - 7); ctx.lineTo(52, sy * 2.6 + 7); ctx.lineTo(12, sy + 1.2); ctx.closePath(); ctx.fill(); }
     ctx.restore(); }
   const busy = v.state === "drive" || v.state === "return" || v.state === "work";
-  drawVehicle(v, v.x, v.y, v.ang, "van", LOOK.van || (S.armor ? "#8b939e" : "#f1efe6"), S.phase === "night" && busy ? "on" : "off", (P, z, L, Wd, k, box) => {   // on the roof: ladder, folded crane, beacon
+  drawVehicle(v, v.x, v.y, v.ang + (v.yaw || 0), "van", LOOK.van || (S.armor ? "#8b939e" : "#f1efe6"), S.phase === "night" && busy ? "on" : "off", (P, z, L, Wd, k, box) => {   // on the roof: ladder, folded crane, beacon
     const line = (a0, b0, a1, b1) => { const p = P(a0, b0, z), q = P(a1, b1, z); ctx.moveTo(p.x, p.y); ctx.lineTo(q.x, q.y); };
     if (S.armor) { ctx.fillStyle = "#5d6470"; for (const a of [-.7, -.2, .3]) for (const b of [-.7, .7]) { const p = P(L * a, Wd * b, z); ctx.fillRect(p.x - .8, p.y - .8, 1.6, 1.6); } }
     if (!S.crane) { ctx.strokeStyle = "#8d96a6"; ctx.lineWidth = 1.2 * k; ctx.beginPath(); line(-L * .9, -Wd * .4, L * .35, -Wd * .4); line(-L * .9, Wd * .4, L * .35, Wd * .4);
