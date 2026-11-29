@@ -515,8 +515,9 @@ function coverPts() { if (MAP) return COVER_PTS; const by = boundY(); if (by !==
 function newLamp(m, life = 1) { return {m, life, hp:LAMP_HP, state:"ok", order:S.order++, powered:false}; }
 // Vans park in the bays of the SERVIS lot (between its painted lines), facing the way out; they drive in and out through the gate on the street.
 const vanGate = v => MAP ? {x:DEPOT.x, y:DEPOT.y} : {x:DEPOT.x, y:v.home.y};
-const vanRoute = (v, q) => smoothRoute(v, v.state === "home" ? [vanGate(v), ...route(vanGate(v), q)] : route(v, q));
-const vanBack = v => smoothRoute(v, route(v, vanGate(v)), {x:v.home.x, y:v.home.y});
+const streetRoute = (p, q) => { const s = onStreet(p); return [s, ...route(s, q)]; };   // from the nearest street point: in a curve or after a U-turn the van is off the middle line, and route() would then drive straight through parks and houses
+const vanRoute = (v, q) => smoothRoute(v, v.state === "home" ? [vanGate(v), ...route(vanGate(v), q)] : streetRoute(v, q));
+const vanBack = v => smoothRoute(v, streetRoute(v, vanGate(v)), {x:v.home.x, y:v.home.y});
 // Turns like a real car: a corner becomes a curve (the van steers through it, slowing a little), a U-turn becomes a loop
 // across the street, and at the depot it drives past the gate and backs into its bay (sl = speed factor, rev = reversing).
 function smoothRoute(v, pts, bay) {
@@ -1124,12 +1125,12 @@ function onStreet(p) {   // nearest point on a street (the invented quarter; rea
 }
 function patrolTick(P, dt) {
   // the hunt
-  if (P.chase && (P.chase.gone || !thieves.includes(P.chase))) { P.chase = null; if (P.round) { P.path = smoothRoute(P, [...route(onStreet(P), P.round[0]), ...P.round.slice(1)]); P.round = null; } }
+  if (P.chase && (P.chase.gone || !thieves.includes(P.chase))) { P.chase = null; if (P.round) { P.path = smoothRoute(P, [...streetRoute(P, P.round[0]), ...P.round.slice(1)]); P.round = null; } }
   if (!P.chase && S.phase === "night") { const t = thieves.filter(t => !t.gone).sort((a, b) => dist(a, P) - dist(b, P))[0]; if (t) { P.chase = t; P.round = P.path.length ? P.path : [{x:DEPOT.x, y:DEPOT.y}]; P.reT = 0; } }
   if (P.chase) {
     const t = P.chase;
     if (dist(t, P) < PATROL_CATCH) { flashes.push({x:t.x, y:t.y, t:0}); catchThief(t, "patrol"); return; }
-    P.reT -= dt; if (P.reT <= 0) { P.reT = .8; const r = route(onStreet(P), onStreet(t)); if (MAP || dist(onStreet(t), t) > 2) r.push({x:t.x, y:t.y}); P.path = smoothRoute(P, r); }   // he keeps moving: look again every moment
+    P.reT -= dt; if (P.reT <= 0) { P.reT = .8; const r = streetRoute(P, onStreet(t)); if (MAP || dist(onStreet(t), t) > 2) r.push({x:t.x, y:t.y}); P.path = smoothRoute(P, r); }   // he keeps moving: look again every moment
   }
   // the driving: along its smoothed route, the nose always the way it goes (a sharp turn: it turns first, almost on the spot)
   let st = PATROL.speed * dt * (P.tf ?? 1) * (P.path.length && P.path[0].sl ? P.path[0].sl * .8 : 1);
