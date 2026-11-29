@@ -2327,7 +2327,7 @@ function updateUI() {
     const lv = invLv(k), max = lv >= I.max;
     setUp(e, invTitle(k) + (lv ? ` <small class="lvl">${lv}/${I.max}</small>` : ""), invDesc(k), max ? null : invCost(k));
     if (!max && !I.need(lv)) { e.classList.add("cant"); e.querySelector("span:last-child").textContent = Tx("Zaključano"); } }
-  firmUI(); dealUI(); ccUI(); rivalUI();
+  firmUI(); dealUI(); ccUI(); rivalUI(); propUI();
   { const P = projNext(), e = $("upProj"); if (e) { setUp(e, Tx`Veliki projekat ${Math.min(PROJ.length, (S.proj | 0) + 1)}/${PROJ.length}` + (P ? ": " + projName(P.id) : ""),
       P ? Tx`Stanari plaćaju još +${Math.round(P.k * 100)}% (sad +${Math.round((projMult() - 1) * 100)}%). Važi do prestiža.` : Tx`Svi projekti su gotovi: stanari plaćaju +${Math.round((projMult() - 1) * 100)}%.`, P ? P.cost : null); } }
   $("invGrow").textContent = Tx`Rast kvarta: stanari plaćaju +${grPct()}%${PRES.pts ? Tx` · prestiž +${presPct()}%` : ""}` + (S.proj ? Tx` · projekti +${Math.round((projMult() - 1) * 100)}%` : "") + " · " + Tx`kuća može da raste do ${grMax()} koraka`;
@@ -3481,6 +3481,50 @@ function drawFirms() {
     else signAt(h.cx, h.cy - 10, `${R.ico} ${rivalName(R.id).toUpperCase()} −30%`, "rgba(40,8,8,.9)", "#ff6b5a", "#ffd0c8"); }
 }
 
+// ---------- My property: where everything you bought is on the map ----------
+// City contract districts lie outside this map: a sign with an arrow stands at the edge, on the side where that district is.
+const CC_SIDE = {river:"r", towers:"t", harbor:"b", airport:"l"};
+function mapBox() {   // the part of the map with buildings in it
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const h of houses) if (hOn(h)) { x0 = Math.min(x0, h.cx); y0 = Math.min(y0, h.cy); x1 = Math.max(x1, h.cx); y1 = Math.max(y1, h.cy); }
+  return x0 > x1 ? {x0:20, y0:20, x1:W - 20, y1:boundY() - 20} : {x0, y0, x1, y1};
+}
+function ccPos(id) {
+  const b = mapBox(), s = CC_SIDE[id] || "r", mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+  return s === "r" ? {x:b.x1 + 6, y:my, a:"→"} : s === "l" ? {x:b.x0 - 6, y:my + 60, a:"←"} : s === "t" ? {x:mx, y:b.y0 - 6, a:"↑"} : {x:mx, y:b.y1 + 6, a:"↓"};
+}
+function drawCC() {
+  for (const C of CC) { const c = S.cc && S.cc[C.id]; if (!c) continue; const p = ccPos(C.id);
+    const t = p.a === "←" ? `${p.a} 🏙️ ${ccName(C.id).toUpperCase()} ${c.lv}★` : `🏙️ ${ccName(C.id).toUpperCase()} ${c.lv}★ ${p.a}`;
+    signAt(p.x, p.y, t, "rgba(14,16,40,.92)", "#8f9cff", "#dfe3ff"); }
+}
+let ping = null;   // a pulsing ring where "Pokaži" pointed
+function drawPing() {
+  if (!ping) return; const k = (performance.now() - ping.t0) / 1000; if (k > 4) { ping = null; return; }
+  const r = 18 + 22 * (k * 1.2 % 1);
+  ctx.save(); ctx.strokeStyle = `rgba(255,216,74,${1 - k * 1.2 % 1})`; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(ping.x, ping.y, r, 0, 6.29); ctx.stroke(); ctx.restore();
+}
+function showAt(x, y) {   // move the camera there and mark the spot
+  setShop(false); const q = proj(x, y), z = Math.max(VZ, zMin() * 1.6);
+  setView(z, q.x - pbox().w / z / 2, q.y - VSH() / z / 2); ping = {x, y, t0:performance.now()}; SFX.click();
+}
+function propList() {   // [icon + name, x, y]
+  const L = [], hs = id => houses[id];
+  for (const F of FIRMS) { const f = S.firm && S.firm[F.id], h = f && f.n && S.firmHouse && hs(S.firmHouse[F.id]); if (h) L.push([`${FIRM_ICO[F.id]} ${firmName(F.id)} (${f.n})`, h.cx, h.cy]); }
+  for (const D of DEALS) { const h = S.deals && S.deals[D.id] != null && hs(S.deals[D.id]); if (h) L.push([`${D.ico} ${dealName(D.id)}`, h.cx, h.cy]); }
+  for (const R of RIVALS) { const h = S.rivals && S.rivals[R.id] === "buy" && S.rivalHouse && hs(S.rivalHouse[R.id]); if (h) L.push([`${R.ico} ${rivalName(R.id)}`, h.cx, h.cy]); }
+  for (const k in ZONES2) { const z = ZONES2[k]; if (S[z.key]) L.push([`${k === "ind" ? "🏭" : "⛲"} ${z.name}`, z.r[0] + z.r[2] / 2, z.r[1] + z.r[3] / 2]); }
+  for (const C of CC) if (S.cc && S.cc[C.id]) { const p = ccPos(C.id); L.push([`🏙️ ${ccName(C.id)} (${Tx("ugovor, van mape")})`, p.x, p.y]); }
+  return L;
+}
+function propUI() {
+  const box = $("propBox"); if (!box) return; const L = propList();
+  const h = L.length ? `<div class="firm prop"><div class="firm-top"><b>${Tx("Moja imovina")}</b><span class="firm-n">${L.length}</span></div><small>${Tx("Dodirni Pokaži i mapa ti pokaže gde je.")}</small>` +
+    L.map((p, i) => `<div class="prop-row"><span>${esc(p[0])}</span><button type="button" class="prop-go" data-i="${i}">${Tx("Pokaži")}</button></div>`).join("") + `</div>` : "";
+  setH(box, h); box.hidden = !h;
+}
+if ($("propBox")) $("propBox").addEventListener("click", e => { const b = e.target.closest(".prop-go"); if (!b) return; const p = propList()[+b.dataset.i]; if (p) showAt(p[1], p[2]); });
+
 // ---------- Rival company: a competitor opens a shop in your quarter and sells cheaper lamps ----------
 // While he is here your businesses earn 30% less and residents pay 10% less. Two ways out:
 // outshine him (keep the quarter lit and the residents happy for N nights in a row: he closes and you get a reward),
@@ -3695,10 +3739,10 @@ function ccUI() {
   setH(box, own.map(C => { const c = S.cc[C.id], max = c.lv >= CC_MAX, cost = max ? 0 : ccUpCost(C, c.lv);
     return `<div class="firm cc"><div class="firm-top"><b>🏙️ ${ccName(C.id)}</b><span class="firm-n">${c.lv}★</span></div>` +
       `<small>${Tx`Do ${fmtK(Math.round(ccRate(C, c.lv)))} $ svake zore · banda odnese do ${Math.round(ccGang(C, c.lv) * 100)}%`}${c.last ? " · " + Tx`prošle zore +${fmtK(c.last)} $` : ""}${ccBonus(C) > 1 ? " · ×2" : ""}</small>` +
-      `<div class="firm-btns">${max ? `<button type="button" disabled>${Tx("Najjača ekipa")}</button>` : `<button type="button" class="cc-up${S.money < cost ? " cant" : ""}" data-c="${C.id}">${Tx("Jača ekipa")}<em>${fmtK(cost)} $</em></button>`}</div></div>`; }).join(""));
+      `<div class="firm-btns"><button type="button" class="cc-show" data-c="${C.id}">${Tx("Pokaži")}</button>${max ? `<button type="button" disabled>${Tx("Najjača ekipa")}</button>` : `<button type="button" class="cc-up${S.money < cost ? " cant" : ""}" data-c="${C.id}">${Tx("Jača ekipa")}<em>${fmtK(cost)} $</em></button>`}</div></div>`; }).join(""));
   box.hidden = !own.length;
 }
-if ($("ccBox")) $("ccBox").addEventListener("click", e => { const b = e.target.closest(".cc-up"); if (b) { ccUp(b.dataset.c); updateUI(); } });
+if ($("ccBox")) $("ccBox").addEventListener("click", e => { const v = e.target.closest(".cc-show"); if (v) { const p = ccPos(v.dataset.c); showAt(p.x, p.y); return; } const b = e.target.closest(".cc-up"); if (b) { ccUp(b.dataset.c); updateUI(); } });
 
 // ---------- Prestige: when the quarter is done, start it again with a lasting bonus ----------
 // Like the angel investors of a real tycoon game: the more you earned in this game, the more prestige stars you get when you start over.
@@ -4291,7 +4335,7 @@ function render() {
   for (const k in ZONES2) { const z = ZONES2[k], r = z.r, own = S[z.key];   // zone names, above the houses and the badges, readable when zoomed out
     ctx.font = "700 12px Barlow Condensed, sans-serif"; ctx.textAlign = "center"; const t = k === "ind" ? (own ? Tx("INDUSTRIJA") : Tx`Industrija ${z.cost} $`) : own ? z.name.toUpperCase() : `${z.name} · ${z.cost} $`, tw = ctx.measureText(t).width + 8, [lx, ly] = zoneLabelAt(k, r, tw);
     uprightAt(ctx, lx, ly, () => { const zf = Math.max(1, 1.1 / pxPerU()); ctx.translate(lx, ly); ctx.scale(zf, zf); ctx.translate(-lx, -ly); ctx.fillStyle = "rgba(8,10,20,.78)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2 - 2, ly - 11, tw + 4, 15, 7.5); ctx.fill(); ctx.fillStyle = own ? "#e7dcc4" : "#f1c453"; ctx.fillText(t, lx, ly); }); }
-  drawFirms(); drawDeals();
+  drawFirms(); drawDeals(); drawCC(); drawPing();
   if (!S.tips.thiefTag) for (const t of thieves) if (!t.gone && !t.sab) {   // only the very first thief gets a name tag (drawn with the badges, above the dark), so the player discovers him; later thieves sneak in the dark
     const lb = Tx`LOPOV · dodirni ga +${THIEF.reward} $`, h = 22 * Math.max(1.5, 22 / (20 * pxPerU())) + 6;
     ctx.font = "700 11px Barlow, sans-serif"; ctx.textAlign = "center"; const tw = ctx.measureText(lb).width + 12, ty = t.y + UPV.y * h, tx = t.x + UPV.x * h;
