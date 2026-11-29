@@ -82,12 +82,12 @@ function combo(f, b) {
   return COMBOS[id] = {id, f:F, b:B, name:`${F.name} · ${B.name}`, kind:F.kind, style:F.style, tone:F.tone, col:F.col, css:F.css,
     r:Math.round(F.r * B.rf), power:B.power, life:B.life, armor:F.armor, get cost() { return F.cost + B.cost; }, repair:F.repair, get bulbCost() { return B.cost; }};
 }
-// Tycoon pacing: every new lamp costs a bit more than the one before (the first LAMP_FREE at the base price).
-// The price grows smoothly to about e^LAMP_GROW (≈6×) for the last free spot, on every map size.
-const LAMP_FREE = 6, LAMP_GROW = 1.8;
-function lampCount() { let n = 0; for (const s of slots) if (s.lamp || (s.job && s.job.type === "install")) n++; return n; }
-function lampMult() { const n = lampCount() - LAMP_FREE; return n > 0 ? Math.exp(LAMP_GROW * n / Math.max(30, slots.length)) : 1; }
-const instCost = m => Math.round(m.cost * lampMult());
+// A new lamp needs a cable from the nearest power source (the generator or a power cabinet you placed):
+// the first CABLE_FREE units are free, then every unit costs CABLE_K $. Far lamps are pricier; cabinets make them cheaper.
+const CABLE_FREE = 60, CABLE_K = .13, PBOX_COST = [400, 1200, 3600], PBOX_CAP = 8;
+const powerSrc = () => [{x:GOFF.x + 30, y:GOFF.y + 150, gen:true}, ...(S.pbox || [])];
+function cableTo(s) { let d = 1e9, src = null; for (const q of powerSrc()) { const v = Math.hypot(q.x - s.x, q.y - s.y); if (v < d) { d = v; src = q; } } return {d, src, cost:Math.round(Math.max(0, d - CABLE_FREE) * CABLE_K)}; }
+const instCost = (m, s) => m.cost + (s ? cableTo(s).cost : 0);
 const OLD_IDS = {na:["kl", "ob"], led:["ul", "ob"], pro:["ul", "ja"], fen:["fe", "ob"]};
 function modelFrom(id) {
   if (typeof id !== "string") return null;
@@ -113,7 +113,7 @@ const GEN_CAP = [20, 32, 50, 80], GEN_COST = [100, 200, 360];
 const PLOT_GEN = 16, TRAFO_CAP = 24, TRAFO_COST = [300, 450, 650];
 const DISPATCH_COST = 250, LOAN_AMOUNT = 200, LOAN_BACK = 245, LOAN_RATE = 35, MAX_CARS = 4;
 const SOLAR_CAP = 20, SOLAR_COST = 350, UPS_COST = 220, UPS_SEC = 15, OVER_MAX = 1.1;
-const genCap = () => GEN_CAP[S.genLv] + (S.trafo || 0) * TRAFO_CAP + (S.unlocked && !MAP ? PLOT_GEN : 0) + (S.solar ? SOLAR_CAP : 0);
+const genCap = () => GEN_CAP[S.genLv] + (S.pbox || []).length * PBOX_CAP + (S.trafo || 0) * TRAFO_CAP + (S.unlocked && !MAP ? PLOT_GEN : 0) + (S.solar ? SOLAR_CAP : 0);
 const VAN_COST = [100, 200, 350];
 const SPEED_MULT = [1, 1.35, 1.75, 2.2], SPEED_COST = [80, 160, 300];
 const PLOT_COST = 800;
@@ -160,7 +160,7 @@ const STAR_PERK = [Tx("Osnovni nivo"), Tx("Stanari plaćaju 5% više"), Tx("Tend
 const TARIFF = 1.4;   // expensive power night: +40%
 const wageOf = () => (vans.length - 1) * 20 + S.speedLv * 10 + mgrLvSum() * MGR_WAGE;   // paid every dawn
 
-const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
+const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
   order:0, scared:0, broken:0, flashCd:0, spawnT:10, used:0, inc:0, cover:0, coverT:0, goal:0, banner:null,
   night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
 const S = DEFAULTS();
@@ -618,7 +618,7 @@ let NOSAVE = false;   // set when this town was just parked, so a reload cannot 
 function save() {
   if (!S.started || NOSAVE) return;
   try {
-    const keys = ["money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc"];
+    const keys = ["money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc"];
     const d = {v:3, at:Date.now(), zones, dyn:slots.slice(BASE_N).filter(s => s !== tmp).map(s => ({x:s.bx, y:s.by, rx:s.rx, ry:s.ry, axis:s.axis, sg:s.sg, side:s.side})), S:Object.fromEntries(keys.map(k => [k, S[k]])), vans:vans.length,
       lamps:slots.filter(s => s.lamp).map(s => ({id:s.id, x:s.x, y:s.y, m:s.lamp.m.id, life:s.lamp.life, hp:s.lamp.hp, state:s.lamp.state, order:s.lamp.order, sensor:!!s.lamp.sensor, glass:!!s.lamp.glass})),
       jobs:jobs.map(j => ({id:j.slot.id, type:j.type, m:j.m.id, wb:!!j.wb})), sat:houses.map(h => Math.round(h.sat * 100)), gr:houses.map(h => h.gr || 0)};
@@ -1075,7 +1075,8 @@ function order(s, type, m, cost, force) {
 function preview(s, tool, direct) {
   if (direct || S.pending === s) { S.pending = null; return false; }
   S.pending = s; const [mood, why] = moodOf(s, tool);
-  msg(Tx`Radar: +${coverGain(s, tool)}% svetla. ${why} ${s.lamp ? "" : Tx("Prevuci prstom ili strelicama, pa Postavi.")}`, mood < 0); return true;
+  const cb = !s.lamp && cableTo(s), cl = cb ? Tx`Cena ${tool.cost + cb.cost} $ (lampa ${tool.cost} $ + kabl ${Math.round(cb.d)} m ${cb.cost} $).` : "";
+  msg(Tx`Radar: +${coverGain(s, tool)}% svetla. ${why} ${s.lamp ? "" : Tx("Prevuci prstom ili strelicama, pa Postavi.")}` + (cl ? " " + cl : ""), mood < 0); return true;
 }
 function tapSlot(s, direct) {
   S.sel = s; S.whyAt = performance.now();   // a sad lamp shows why for a few seconds
@@ -1091,7 +1092,7 @@ function tapSlot(s, direct) {
     order(s, "bulb", nb, swapCost(L, nb)); return;
   }
   const tool = toolModel(), L = s.lamp;
-  if (!L) { if (!tool) { S.pending = null; msg(s.zone === "park" ? Tx("Mesto u parku. Ovde ide fenjer.") : Tx("Prazno mesto. Izaberi lampu dole, pa dodirni ovde.")); return; } if (preview(s, tool, direct)) return; order(s, "install", tool, instCost(tool)); return; }
+  if (!L) { if (!tool) { S.pending = null; msg(s.zone === "park" ? Tx("Mesto u parku. Ovde ide fenjer.") : Tx("Prazno mesto. Izaberi lampu dole, pa dodirni ovde.")); return; } if (preview(s, tool, direct)) return; order(s, "install", tool, instCost(tool, s)); return; }
   if (tool && tool.f !== L.m.f) { if (preview(s, tool, direct)) return; order(s, "install", tool, tool.cost); return; }
   S.pending = null;
   if (L.state === "broken") { order(s, "repair", L.m, fixCost(L)); return; }
@@ -1141,6 +1142,22 @@ function patrolTick(P, dt) {
     if (d <= st) { P.x = q.x; P.y = q.y; P.path.shift(); st -= d; } else { P.x += dx / d * st; P.y += dy / d * st; st = 0; }
   }
   if (P.chase && !P.path.length) P.reT = 0;
+}
+function pboxNext() { const n = (S.pbox || []).length; return n < PBOX_COST.length ? PBOX_COST[n] : null; }
+function placePbox(p) {
+  const c = pboxNext(); if (c == null) { setTool(null); return; }
+  if (p.y > boundY() - 6) { msg(Tx("To je stari kvart. Prvo ga kupi."), true); return; }
+  if (houses.some(h => hOn(h) && p.x > h.x - 4 && p.x < h.x + h.w + 4 && p.y > h.y - 4 && p.y < h.y + h.h + 4) || (MAP && inBld(p.x, p.y, 4))) { msg(Tx("Tu je zgrada. Izaberi slobodno mesto pored ulice."), true); return; }
+  if (S.money < c) { msg(Tx`Razvodni ormar košta ${c} $.`, true); SFX.err(); return; }
+  S.money -= c; S.led.buy += c; S.pbox = S.pbox || []; S.pbox.push({x:Math.round(p.x), y:Math.round(p.y)}); setTool(null); SFX.win();
+  burst(p.x, p.y, "#ffd84a", 14, 60); float(p.x, p.y - 14, Tx`Razvodni ormar −${c} $`, "#ffd84a", true);
+  msg(Tx`Razvodni ormar postavljen (+${PBOX_CAP} struje). Lampe oko njega imaju kratak kabl, pa su jeftinije.`); refreshTools(); save();
+}
+function drawPbox() {   // power cabinets, and the cable to the chosen spot while placing a lamp
+  for (const q of S.pbox || []) uprightAt(ctx, q.x, q.y, () => { ctx.translate(q.x, q.y); ctx.scale(1.7, 1.7); ctx.translate(-q.x, -q.y); ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.fillRect(q.x - 5, q.y - 1, 12, 4);
+    ctx.fillStyle = "#6b7590"; ctx.fillRect(q.x - 5, q.y - 13, 10, 13); ctx.strokeStyle = "#2a3040"; ctx.lineWidth = .8; ctx.strokeRect(q.x - 5, q.y - 13, 10, 13);
+    ctx.fillStyle = "#ffd84a"; ctx.beginPath(); ctx.moveTo(q.x + 1, q.y - 11); ctx.lineTo(q.x - 2.5, q.y - 6); ctx.lineTo(q.x, q.y - 6); ctx.lineTo(q.x - 1, q.y - 2); ctx.lineTo(q.x + 2.5, q.y - 7.5); ctx.lineTo(q.x, q.y - 7.5); ctx.closePath(); ctx.fill(); });
+  const s = S.pending; if (s && !s.lamp && toolModel()) { const c = cableTo(s); if (c.src) { ctx.save(); ctx.strokeStyle = "rgba(255,216,74,.75)"; ctx.lineWidth = 1.4; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(c.src.x, c.src.y); ctx.lineTo(s.x, s.y); ctx.stroke(); ctx.restore(); } }
 }
 function placeReflector(p) {
   if (S.phase !== "night") { msg(Tx("Reflektori rade samo noću. Postavi ih kad padne mrak."), true); return; }
@@ -1202,6 +1219,7 @@ cv.addEventListener("pointerdown", e => {
   e.preventDefault();
   const p = toWorld(e); if (e.pointerType === "mouse") S.hover = p;
   if (S.paused) return;
+  if (S.tool === "pbox") { placePbox(p); return; }
   const R = hitR(), fig = figAt(p, e.pointerType !== "mouse"), th = fig && fig.th, h = fig && fig.h;
   if (th) { catchThief(th, "tap"); flashes.push({x:th.x, y:th.y, t:0}); return; }
   if (h) {
@@ -1356,11 +1374,11 @@ function refreshTools() {
   const B = BULBS[S.bulb];
   for (const F of Object.values(FIXTURES)) {
     const m = combo(F.id, S.bulb);
-    $("tool-" + F.id).setAttribute("aria-label", `${F.name}, ${instCost(m)} $`); $("tool-" + F.id).title = F.name;
+    $("tool-" + F.id).setAttribute("aria-label", `${F.name}, ${m.cost} $`); $("tool-" + F.id).title = F.name;
     $("tool-" + F.id).innerHTML = Tx`<span class="key">${F.key}</span><span class="ico">${ICONS[F.id]}</span>
-      <span class="nm"><span class="long">${F.name}</span><span class="short">${F.short.replace(" LED", "")}</span></span><span class="pr">${instCost(m)} $</span>
+      <span class="nm"><span class="long">${F.name}</span><span class="short">${F.short.replace(" LED", "")}</span></span><span class="pr">${m.cost} $</span>
       <span class="tg">${F.kind === "park" ? Tx("Park") : Tx("Ulica")} · ${F.tone}</span><span class="rbar"><i style="width:${Math.round(m.r / 180 * 100)}%"></i></span>
-      <span class="st">${F.style} · svetiljka ${F.cost} $ + sijalica ${B.name} ${B.cost} $<br>Domet ${m.r} · struja ${m.power} · vek ${m.life}s · otpornost ${F.armor}×${lampMult() > 1.01 ? "<br>" + Tx`Svaka nova lampa košta malo više: sad ×${lampMult().toFixed(1)}` : ""}</span>`;
+      <span class="st">${F.style} · svetiljka ${F.cost} $ + sijalica ${B.name} ${B.cost} $<br>Domet ${m.r} · struja ${m.power} · vek ${m.life}s · otpornost ${F.armor}×<br>${Tx("Plus kabl do generatora: što dalje, to skuplje.")}</span>`;
   }
   for (const b of Object.values(BULBS)) {
     const el = $("tool-b-" + b.id);
@@ -1388,10 +1406,12 @@ function setTool(id) {
   if (id === "ref") tip("ref", Tx("Kako radi reflektor"), Tx("Dodirni mesto na mapi gde dolaze huligani. Svetli odmah do zore i tera ih, ali ne broji se u osvetljenost. Košta 10 $, najviše 5."));
   if (id === "bulb") { const B = BULBS[S.bulb]; msg(Tx`Menjaš samo sijalicu: ${B.name}. Dodirni lampu na mapi. Stub ostaje isti.` + " " + bulbRule(B)); }
   else if (id === "ref") msg(S.phase === "night" ? Tx("Reflektor: dodirni mesto gde se skupljaju huligani.") : Tx("Reflektori rade samo noću."), S.phase !== "night");
-  else if (id) { const m = toolModel(); msg(Tx`${m.f.name} sa sijalicom ${m.b.name} (${m.kind === "park" ? Tx("za park") : Tx("za ulicu")}, ${m.tone} svetlo). Dodirni mesto na mapi.`); }
+  else if (id && toolModel()) { const m = toolModel(); msg(Tx`${m.f.name} sa sijalicom ${m.b.name} (${m.kind === "park" ? Tx("za park") : Tx("za ulicu")}, ${m.tone} svetlo). Dodirni mesto na mapi.`); }
   else msg(Tx("Bez alata: dodir na lampu = info ili popravka."));
 }
 $("btnRef").onclick = () => setTool(S.tool === "ref" ? null : "ref");
+if ($("upPbox")) $("upPbox").onclick = () => { const c = pboxNext(); if (c == null) return; if (S.money < c) { msg(Tx`Razvodni ormar košta ${c} $.`, true); SFX.err(); return; }
+  setTool("pbox"); setShop(false); msg(Tx("Dodirni mapu gde da postavim razvodni ormar. Najbolje u delu gde su lampe daleko od generatora.")); };
 const nudge = (dx, dy) => { const s = S.pending; if (!s || s.lamp) return; if (!moveSlot(s, s.x + dx, s.y + dy)) msg(Tx("Dalje ne može: kraj ulice, raskrsnica ili druga lampa."), true); };
 $("mvL").onclick = () => nudge(-5, 0); $("mvR").onclick = () => nudge(5, 0); $("mvU").onclick = () => nudge(0, -5); $("mvD").onclick = () => nudge(0, 5);
 $("btnPlace").onclick = () => { if (S.pending) tapSlot(S.pending, false); };
@@ -2205,7 +2225,7 @@ let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => { if (document.hidden) { hiddenAt = Date.now(); save(); if (S.started && !S.paused) $("btnPause").click(); } else if (hiddenAt && S.started) { const t = hiddenAt; hiddenAt = 0; awayReport(t); } });
 window.addEventListener("pagehide", save);
 
-const UP_ICO = {upCrane:"crane", upArmor:"armor", upInd:"factory", upCen:"center", upHeat:"heat", upFixAll:"fixall", upSensor:"sensor", upGlass:"glass", upDispatch:"dispatch", upSvcBulb:"fixall", upMgr:"wrench", upAds:"bolt", upMarket:"center", upContract:"tender", upHomes:"plot", upProj:"sun", upLoan:"bank", upTender:"tender", upGen:"gen", upTrafo:"bolt", upSolar:"sun", upUps:"ups", upGuard:"armor", upGenFix:"wrench", upVan:"van", upSpeed:"van", upPlot:"plot"};
+const UP_ICO = {upCrane:"crane", upArmor:"armor", upInd:"factory", upCen:"center", upHeat:"heat", upFixAll:"fixall", upSensor:"sensor", upGlass:"glass", upDispatch:"dispatch", upSvcBulb:"fixall", upMgr:"wrench", upAds:"bolt", upMarket:"center", upContract:"tender", upPbox:"bolt", upHomes:"plot", upProj:"sun", upLoan:"bank", upTender:"tender", upGen:"gen", upTrafo:"bolt", upSolar:"sun", upUps:"ups", upGuard:"armor", upGenFix:"wrench", upVan:"van", upSpeed:"van", upPlot:"plot"};
 const setH = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };   // rewrite a button only when its text changes: a rewrite in the middle of a tap swallowed the click on the phone
 const fmtK = v => v >= 1e6 ? +(v / 1e6).toFixed(2) + "M" : v >= 1e4 ? +(v / 1e3).toFixed(1) + "k" : v;
 function setUp(el, title, desc, cost) {
@@ -2228,6 +2248,7 @@ function updateUI() {
       $("gPb").style.width = Math.min(100, pr) + "%"; $("gRb").style.width = Math.min(100, rg) + "%"; } }
   $("hMoney").textContent = Math.floor(S.money) + " $";
   $("hIncL").textContent = S.phase === "day" ? Tx("Dnevnica") : Tx("Prihod");
+  { const ps = S.pending, tm = toolModel(), t = ps && !ps.lamp && tm ? Tx("Postavi") + " · " + instCost(tm, ps) + " $" : Tx("Postavi"); if ($("btnPlace").textContent !== t) $("btnPlace").textContent = t; }   // the price, with the cable, right on the button
   { const inc = S.inc + FIRMS.reduce((a, F) => { const f = S.firm && S.firm[F.id]; return a + (f && f.n && f.m ? firmPay(F) / F.t : 0); }, 0);   // managed businesses count in the income chip
     $("hInc").textContent = (inc >= 0 ? "+" : "−") + (Math.abs(inc) >= 1000 ? fmtK(Math.round(Math.abs(inc))) : Math.abs(inc).toFixed(1)) + "/s";
     $("hInc").style.color = inc > 0 ? "var(--good)" : inc < 0 ? "var(--bad)" : ""; }
@@ -2251,6 +2272,7 @@ function updateUI() {
     $("placeBar").hidden = !placing; $("actions").hidden = placing; $("btnHint").hidden = !toolModel();
     $("mvL").hidden = $("mvR").hidden = $("mvU").hidden = $("mvD").hidden = !ax; }
   $("btnRef").querySelector("span").textContent = refls.length ? `${refls.length}/${REF.max}` : `${REF.cost} $`;
+  { const c = pboxNext(), n = (S.pbox || []).length; setUp($("upPbox"), Tx("Razvodni ormar"), S.tool === "pbox" ? Tx("Dodirni mapu gde da ga postavim") : Tx`Postaviš ga gde hoćeš: lampe oko njega imaju kratak kabl i jeftinije su. +${PBOX_CAP} struje. Imaš ${n} od ${PBOX_COST.length}`, c); }
   setUp($("upGen"), Tx("Jači generator"), Tx`Nivo ${S.genLv + 1}, kapacitet ${GEN_CAP[S.genLv]}${S.genLv < 3 ? " → " + GEN_CAP[S.genLv + 1] : ""}`, GEN_COST[S.genLv]);
   setUp($("upTrafo"), Tx("Trafostanica"), S.genLv < 3 ? Tx("Prvo jači generator do kraja") : Tx`+${TRAFO_CAP} struje. Imaš ${S.trafo || 0} od ${TRAFO_COST.length}`, S.genLv < 3 ? null : TRAFO_COST[S.trafo || 0]);
   if (S.genLv < 3) $("upTrafo").querySelector("span:last-child").textContent = Tx("Zaključano");
@@ -2272,7 +2294,6 @@ function updateUI() {
     $("upSensor").classList.toggle("armed", S.addon === "sensor"); $("upGlass").classList.toggle("armed", S.addon === "glass"); }
   if (S.started && stars() !== S.lastStars) { const up = stars() > S.lastStars; S.lastStars = stars();
     if (up) { SFX.win(); banner(Tx`Reputacija ${starStr(stars())}`, Tx`Nova nagrada: ${STAR_PERK[stars() - 1]}.`); } else msg(Tx`Reputacija je pala na ${starStr(stars())}.`, true); }
-  { const lm = Math.round(lampMult() * 100); if (lm !== lastLm) { lastLm = lm; refreshTools(); } }
   if (subsidy() !== lastSub) { lastSub = subsidy(); BULBS.led.cost = lastSub ? 27 : 32; refreshTools(); if (lastSub) S.tips.rep75 = 1; }
   setUp($("upCrane"), Tx("Dizalica (korpa)"), S.crane ? Tx("Ulični stubovi se montiraju duplo brže") : Tx("Duplo brža montaža uličnih stubova"), S.crane ? null : CRANE_COST);
   setUp($("upArmor"), Tx("Oklopni kombi"), S.armor ? Tx("Majstori rade i pod kamenicama") : Tx("Obični majstori čekaju kad su huligani blizu"), S.armor ? null : ARMOR_COST);
@@ -3938,6 +3959,7 @@ function render() {
       ctx.lineCap = "butt"; });
     if (fid !== "fe") uprightAt(ctx, s.x, s.y, () => { ctx.translate(0, -ph); ctx.fillStyle = "#4a4f5c"; ctx.beginPath(); ctx.arc(s.x, s.y, 4, 0, 6.28); ctx.fill(); });
   }
+  drawPbox();
   for (const r of refls) { // tripod
     ctx.strokeStyle = "#7a8496"; ctx.lineWidth = 1.5; ctx.beginPath();
     ctx.moveTo(r.x, r.y); ctx.lineTo(r.x - 6, r.y + 7); ctx.moveTo(r.x, r.y); ctx.lineTo(r.x + 6, r.y + 7); ctx.moveTo(r.x, r.y); ctx.lineTo(r.x, r.y + 8); ctx.stroke();
