@@ -1102,7 +1102,7 @@ function startPatrol() {
   const xs = [520, 100], ys = hs(); const path = MAP ? patrolPathMap() : [{x:520, y:90}];
   if (!MAP) ys.forEach((y, i) => { const a = xs[i % 2], b = xs[(i + 1) % 2]; path.push({x:a, y}, {x:b, y}); });
   if (!MAP) path.push({x:DEPOT.x, y:path[path.length - 1].y}, {x:DEPOT.x, y:DEPOT.y});
-  S.patrol = {x:DEPOT.x, y:DEPOT.y, ang:-Math.PI / 2, path};
+  S.patrol = {x:DEPOT.x, y:DEPOT.y, ang:-Math.PI / 2, path:[]}; S.patrol.path = smoothRoute(S.patrol, path);   // curves through the corners like the vans
   tip("patrol", Tx("Patrola je krenula"), Tx("Vozilo obilazi sve ulice, tera huligane i juri lopove. Kad završi krug, kvart je miran 30 sekundi."));
   msg(Tx("Patrola obilazi kvart…"));
 }
@@ -1118,25 +1118,20 @@ function onStreet(p) {   // nearest point on a street (the invented quarter; rea
 }
 function patrolTick(P, dt) {
   // the hunt
-  if (P.chase && (P.chase.gone || !thieves.includes(P.chase))) { P.chase = null; if (P.round) { P.path = [...route(onStreet(P), P.round[0]), ...P.round.slice(1)]; P.round = null; } }
+  if (P.chase && (P.chase.gone || !thieves.includes(P.chase))) { P.chase = null; if (P.round) { P.path = smoothRoute(P, [...route(onStreet(P), P.round[0]), ...P.round.slice(1)]); P.round = null; } }
   if (!P.chase && S.phase === "night") { const t = thieves.filter(t => !t.gone).sort((a, b) => dist(a, P) - dist(b, P))[0]; if (t) { P.chase = t; P.round = P.path.length ? P.path : [{x:DEPOT.x, y:DEPOT.y}]; P.reT = 0; } }
   if (P.chase) {
     const t = P.chase;
     if (dist(t, P) < PATROL_CATCH) { flashes.push({x:t.x, y:t.y, t:0}); catchThief(t, "patrol"); return; }
-    P.reT -= dt; if (P.reT <= 0) { P.reT = .8; P.path = route(onStreet(P), onStreet(t)); if (MAP || dist(onStreet(t), t) > 2) P.path.push({x:t.x, y:t.y}); }   // he keeps moving: look again every moment
+    P.reT -= dt; if (P.reT <= 0) { P.reT = .8; const r = route(onStreet(P), onStreet(t)); if (MAP || dist(onStreet(t), t) > 2) r.push({x:t.x, y:t.y}); P.path = smoothRoute(P, r); }   // he keeps moving: look again every moment
   }
-  // the driving
-  let st = PATROL.speed * dt * (P.tf ?? 1);
+  // the driving: along its smoothed route, the nose always the way it goes (a sharp turn: it turns first, almost on the spot)
+  let st = PATROL.speed * dt * (P.tf ?? 1) * (P.path.length && P.path[0].sl ? P.path[0].sl * .8 : 1);
+  if (P.path.length) { const q = P.path[0], dd = wrapA(Math.atan2(q.y - P.y, q.x - P.x) - P.ang); if (Math.hypot(q.x - P.x, q.y - P.y) > 2 && Math.abs(dd) > 1.2) { P.ang = wrapA(P.ang + Math.sign(dd) * Math.min(Math.abs(dd), PATROL_TURN * dt)); st = 0; } }
   while (st > 0 && P.path.length) {
     const q = P.path[0], dx = q.x - P.x, dy = q.y - P.y, d = Math.hypot(dx, dy);
-    if (d < .5) { P.x = q.x; P.y = q.y; P.path.shift(); continue; }
-    const dd = wrapA(Math.atan2(dy, dx) - P.ang);
-    P.ang = wrapA(P.ang + Math.sign(dd) * Math.min(Math.abs(dd), PATROL_TURN * dt));
-    let f = Math.abs(dd) > 1.2 ? .08 : Math.max(.35, Math.cos(dd));   // a sharp turn: almost stop and turn first
-    const n = P.path[1]; if (n && d < 40) { const c = Math.abs(wrapA(Math.atan2(n.y - q.y, n.x - q.x) - Math.atan2(dy, dx))); f *= 1 - .55 * Math.min(1, c / 1.6) * (1 - d / 40); }   // brake before a corner
-    const m = Math.min(d, st * f); P.x += dx / d * m; P.y += dy / d * m;
-    if (m >= d - .01) { P.x = q.x; P.y = q.y; P.path.shift(); }
-    break;
+    if (d > .01) P.ang = Math.atan2(dy, dx);
+    if (d <= st) { P.x = q.x; P.y = q.y; P.path.shift(); st -= d; } else { P.x += dx / d * st; P.y += dy / d * st; st = 0; }
   }
   if (P.chase && !P.path.length) P.reT = 0;
 }
