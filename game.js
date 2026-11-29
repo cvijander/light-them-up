@@ -666,6 +666,7 @@ function load(d) {
     (d.sat || []).forEach((v, i) => { if (houses[i]) houses[i].sat = (v || 0) / 100; }); (d.gr || []).forEach((v, i) => { if (houses[i]) houses[i].gr = Math.max(0, Math.min(GR_MAX, v | 0)); });
     if (!S.inv || typeof S.inv !== "object") S.inv = {}; for (const a in S.mgr || {}) S.mgr[a] = Math.max(1, Math.min(MGR_MAX, +S.mgr[a] || 1));
     S.dark = S.phase === "night" ? .78 : .12;
+    drawBg(); coverKey = "";   // the map picture was drawn before the save was read: bought zones (Industrija, Šetalište) and the old quarter must show
     return true;
   } catch (e) { resetGame(); return false; }
 }
@@ -4099,7 +4100,7 @@ for (const id of ["upGen", "upGenFix", "upVan", "upSpeed", "upPlot", "upPatrol"]
 setInterval(() => { if (S.started && !S.paused) save(); }, 4000);
 window.__game = {freeSpot, yardOk, PARKS, MSEG, XS, get MAP() { return MAP; }, spawnThief, CARS, get thieves() { return thieves; }, S, slots, houses, FIXTURES, BULBS, ROUTES, combo, computeCover, moodOf, districtTone, step, routeOpen, spawnHood, scare, tapSlot, save, readSave, load,
   view: () => ({VZ, VX, VY, VSH:VSH(), VH:VH(), W, cssW, PW:pbox().w, ISO}), proj, toWorld, cv2scr, scr2cv, setView: (z, x, y) => setView(z, x, y),
-  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone};
+  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg};
 
 
 // ---------- Map zoom (every map): two fingers pinch and move, one finger or the mouse moves the map, mouse wheel, + − and ⤢ ----------
