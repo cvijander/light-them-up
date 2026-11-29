@@ -18,7 +18,8 @@ const MAPSEL = (() => { try { const v = localStorage.getItem("lightThemUp.map") 
 const IZ = typeof IQ !== "undefined" ? IQ : [];
 const MAP = typeof MAPSEL === "string" ? IZ[+MAPSEL.slice(2)] || null : MAPSEL >= 0 && BQ.q[MAPSEL] ? BQ.q[MAPSEL] : null;
 const IZM = !!MAP && MAP.part === "iz";   // in invented quarter 2 or 3
-const IZ_PAY = {ind:.8, tow:1.25}, IZ_GANG = {ind:1.35, tow:1}, IZ_THIEF = {ind:1, tow:.6};   // industry: stronger gang, less pay; towers: more residents, more thieves
+const IZ_PAY = {ind:.8, tow:1.25, sea:1.4}, IZ_GANG = {ind:1.35, tow:1, sea:1.6}, IZ_THIEF = {ind:1, tow:.6, sea:.85};   // industry: stronger gang, less pay; towers: more residents, more thieves; the sea town (new world): pays the most, the strongest gang
+const SEA = !!MAP && MAP.style === "sea";   // the new world after prestige: its own businesses
 
 const FIXTURES = {
   ul: {id:"ul", key:"1", short:Tx("Ulična LED"), name:Tx("Ulična LED"), kind:"ulica", style:"moderna", tone:"hladno", r:120, cost:25, repair:15, armor:1.8, col:[200,225,255], css:"var(--pro)"},
@@ -161,7 +162,7 @@ const STAR_PERK = [Tx("Osnovni nivo"), Tx("Stanari plaćaju 5% više"), Tx("Tend
 const TARIFF = 1.4;   // expensive power night: +40%
 const wageOf = () => (vans.length - 1) * 20 + S.speedLv * 10 + mgrLvSum() * MGR_WAGE;   // paid every dawn
 
-const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, firmUp:{}, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
+const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, firmUp:{}, firmHouse:{}, rival:null, rivals:{}, rivalHouse:{}, rushT:null, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
   order:0, scared:0, broken:0, flashCd:0, spawnT:10, used:0, inc:0, cover:0, coverT:0, goal:0, banner:null,
   night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
 const S = DEFAULTS();
@@ -619,7 +620,7 @@ let NOSAVE = false;   // set when this town was just parked, so a reload cannot 
 function save() {
   if (!S.started || NOSAVE) return;
   try {
-    const keys = ["money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp"];
+    const keys = ["money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT"];
     const d = {v:3, at:Date.now(), zones, dyn:slots.slice(BASE_N).filter(s => s !== tmp).map(s => ({x:s.bx, y:s.by, rx:s.rx, ry:s.ry, axis:s.axis, sg:s.sg, side:s.side})), S:Object.fromEntries(keys.map(k => [k, S[k]])), vans:vans.length,
       lamps:slots.filter(s => s.lamp).map(s => ({id:s.id, x:s.x, y:s.y, m:s.lamp.m.id, life:s.lamp.life, hp:s.lamp.hp, state:s.lamp.state, order:s.lamp.order, sensor:!!s.lamp.sensor, glass:!!s.lamp.glass})),
       jobs:jobs.map(j => ({id:j.slot.id, type:j.type, m:j.m.id, wb:!!j.wb})), sat:houses.map(h => Math.round(h.sat * 100)), gr:houses.map(h => h.gr || 0)};
@@ -672,7 +673,7 @@ function load(d) {
     S.gang = Object.assign({presence:60, rage:0, gone:false, lv:1, back:0}, S.gang); S.led = Object.assign({pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0}, S.led); if (!BULBS[S.bulb]) S.bulb = "ob";
     zones = (d.zones || []).filter(z => z && isFinite(z.x)).map(z => ({...z}));
     (d.sat || []).forEach((v, i) => { if (houses[i]) houses[i].sat = (v || 0) / 100; }); (d.gr || []).forEach((v, i) => { if (houses[i]) houses[i].gr = Math.max(0, Math.min(GR_TOP, v | 0)); });
-    if (!S.inv || typeof S.inv !== "object") S.inv = {}; if (!S.firm || typeof S.firm !== "object") S.firm = {}; if (!S.deals || typeof S.deals !== "object") S.deals = {}; if (!S.cc || typeof S.cc !== "object") S.cc = {}; if (!S.firmUp || typeof S.firmUp !== "object") S.firmUp = {}; for (const a in S.mgr || {}) S.mgr[a] = Math.max(1, Math.min(MGR_MAX, +S.mgr[a] || 1));
+    if (!S.inv || typeof S.inv !== "object") S.inv = {}; if (!S.firm || typeof S.firm !== "object") S.firm = {}; if (!S.deals || typeof S.deals !== "object") S.deals = {}; if (!S.cc || typeof S.cc !== "object") S.cc = {}; if (!S.firmUp || typeof S.firmUp !== "object") S.firmUp = {}; for (const k of ["firmHouse", "rivals", "rivalHouse"]) if (!S[k] || typeof S[k] !== "object") S[k] = {}; if (S.rival && !RIVALS.some(R => R.id === S.rival.id)) S.rival = null; for (const a in S.mgr || {}) S.mgr[a] = Math.max(1, Math.min(MGR_MAX, +S.mgr[a] || 1));
     S.dark = S.phase === "night" ? .78 : .12;
     drawBg(); coverKey = "";   // the map picture was drawn before the save was read: bought zones (Industrija, Šetalište) and the old quarter must show
     return true;
@@ -1750,13 +1751,13 @@ const lvNum = () => { const L = lvGet(); return 1 + (L.inv ? 1 : 0) + Object.key
 const lvBonus = n => 100 + 50 * Math.min(10, n - 2);   // level 2: 100 $, then +50 $ per level
 const lvOpen = k => !LV_LOCK[k] || lvGet().inv;
 // ---------- Invented quarters 2 and 3 ----------
-const izName = q => !q ? "" : q.style === "ind" ? Tx("Industrijska zona uz reku") : Tx("Novo naselje sa soliterima");
-const izSub = q => q.style === "ind" ? Tx("Hale, magacini i mračne ulice uz reku. Banda je jača, a stanari plaćaju manje.") : Tx("Visoki soliteri i široki bulevari. Više stanara, ali i više lopova.");
+const izName = q => !q ? "" : q.style === "ind" ? Tx("Industrijska zona uz reku") : q.style === "sea" ? Tx("Grad na moru") : Tx("Novo naselje sa soliterima");
+const izSub = q => q.style === "ind" ? Tx("Hale, magacini i mračne ulice uz reku. Banda je jača, a stanari plaćaju manje.") : q.style === "sea" ? Tx("Novi svet: kamene kuće, hoteli na obali i luka. Svoje firme, stanari plaćaju najviše, a banda je najjača.") : Tx("Visoki soliteri i široki bulevari. Više stanara, ali i više lopova.");
 const izIntro = () => Tx`Kvart ${MAP.num}: ${izName(MAP)}.` + " " + izSub(MAP) + " " + Tx("Cilj: osvetli 90% ulica.");
-const izOpen = i => i === 0 ? lvGet().inv : !!(lvGet().iz || {})[IZ[i - 1].id];
+const izOpen = i => IZ[i] && IZ[i].style === "sea" ? PRES.n >= 1 : i === 0 ? lvGet().inv : !!(lvGet().iz || {})[IZ[i - 1].id];   // the new world opens with the first prestige
 function izDone() {   // invented quarter 2 or 3 reached 90%: a level, and the next one opens
   const L = lvGet(); L.iz = L.iz || {}; const first = !L.iz[MAP.id]; L.iz[MAP.id] = true; try { localStorage.setItem(LV_KEY, JSON.stringify(L)); } catch (e) {}
-  const nx = IZ.find(q => q.num === MAP.num + 1), ln = first ? " " + lvUp() : "";
+  const nx = IZ.find(q => q.num === MAP.num + 1 && q.style !== "sea"), ln = first ? " " + lvUp() : "";
   banner(Tx("Kvart je rešen!"), Tx`Bonus +150 $.` + ln + " " + (nx ? Tx`Otključan je kvart ${nx.num}: ${izName(nx)}. Pod peharom, u Nivoima.` : Tx("Sledeći izazov: Borča i tvoj grad, pod peharom u Nivoima.")));
   if (first) setTimeout(() => goalsOpen("lv"), 4500);
 }
@@ -1780,9 +1781,12 @@ function drawLevels() {
   return presCard + `<div class="gl-gift"><span>${Tx`Nivo ${n}`}</span><small>${L.inv ? Tx("Svaki sledeći kvart je teži, a donosi više.") : Tx("Osvetli ceo izmišljeni kvart da pređeš na nivo 2.")}</small></div>` +
     card("inv", "1", Tx("Izmišljeni kvart"), L.inv ? Tx("Gotovo! Ceo kvart zasijao.") : stage, L.inv ? 1 : g / 3, L.inv, Tx("Igraj ovde"), false) +
     IZ.map((q, i) => { const open = izOpen(i), done = !!(L.iz || {})[q.id];
+      if (q.style === "sea") return "";
       return card("iz" + i, String(q.num), izName(q), done ? Tx("Gotovo! Kvart je rešen.") : open ? izSub(q) : i ? Tx`Zaključano: prvo osvetli 90% kvarta ${IZ[i - 1].num}.` : Tx("Zaključano: prvo osvetli ceo izmišljeni kvart."), done ? 1 : 0, done, Tx("Igraj ovde"), !open); }).join("") +
     card("borca", "4+", Tx("Borča, prave ulice"), lvOpen("borca") ? Tx`Automatizovano kvartova: ${ba} od ${bq}. Kad kvart zasija, automatizuj ga u Prodavnici i otvara se susedni, teži.` : Tx("Zaključano: prvo osvetli ceo izmišljeni kvart."), ba / bq, ba >= bq, Tx("Izaberi kvart"), !lvOpen("borca")) +
     card("my", "★", Tx("Tvoj grad"), !lvOpen("city") ? Tx("Zaključano: prvo osvetli ceo izmišljeni kvart.") : CITYD ? Tx`${esc(CITYD.name)}: automatizovano ${ma} od ${myq}.` : Tx("Upiši svoje mesto i igraj na pravim ulicama."), myq ? ma / myq : 0, myq && ma >= myq, CITYD ? Tx("Izaberi kvart") : Tx("Upiši grad"), !lvOpen("city")) +
+    IZ.map((q, i) => { if (q.style !== "sea") return ""; const open = izOpen(i), done = !!(L.iz || {})[q.id];
+      return card("iz" + i, "🌊", Tx`Novi svet: ${izName(q)}`, done ? Tx("Gotovo! Grad na moru sija.") : open ? izSub(q) : Tx("Zaključano: otvara se posle prvog prestiža. Tamo su nove firme i jača banda."), done ? 1 : 0, done, Tx("Idi u novi svet"), !open); }).join("") +
     `<p class="gl-note">${Tx("Svaki novi nivo donosi bonus koji nosiš u sledeći kvart.")}</p>`;
 }
 $("glBody").addEventListener("click", e => {
@@ -1836,6 +1840,8 @@ const ACH = [
   ["cc4", Tx("Gazda grada"), Tx("Preuzmi sva četiri ugovorna kvarta u jednoj igri."), r => r.cc >= 4],
   ["firmUp5", Tx("Unapređivač"), Tx("Kupi 5 unapređenja firmi u jednoj igri."), r => r.firmUp >= 5],
   ["firm1", Tx("Biznismen"), Tx("Otvori prvu firmu."), r => r.firms >= 1],
+  ["rival1", Tx("Bez konkurencije"), Tx("Pobedi ili kupi konkurenta."), r => r.rivals >= 1],
+  ["rush5", Tx("Grad slavi"), Tx("Doživi 5 kratkih događaja: utakmicu, praznik ili koncert."), r => r.rush >= 5],
   ["firm25", Tx("Duplo!"), Tx("Imaj 25 komada jedne firme."), r => r.firmN >= 25],
   ["firm100", Tx("Carstvo"), Tx("Imaj 100 komada jedne firme."), r => r.firmN >= 100],
   ["firmMgr5", Tx("Direktor"), Tx("Zaposli svih pet menadžera firmi."), r => r.firmMgr >= 5],
@@ -2321,7 +2327,7 @@ function updateUI() {
     const lv = invLv(k), max = lv >= I.max;
     setUp(e, invTitle(k) + (lv ? ` <small class="lvl">${lv}/${I.max}</small>` : ""), invDesc(k), max ? null : invCost(k));
     if (!max && !I.need(lv)) { e.classList.add("cant"); e.querySelector("span:last-child").textContent = Tx("Zaključano"); } }
-  firmUI(); dealUI(); ccUI();
+  firmUI(); dealUI(); ccUI(); rivalUI();
   { const P = projNext(), e = $("upProj"); if (e) { setUp(e, Tx`Veliki projekat ${Math.min(PROJ.length, (S.proj | 0) + 1)}/${PROJ.length}` + (P ? ": " + projName(P.id) : ""),
       P ? Tx`Stanari plaćaju još +${Math.round(P.k * 100)}% (sad +${Math.round((projMult() - 1) * 100)}%). Važi do prestiža.` : Tx`Svi projekti su gotovi: stanari plaćaju +${Math.round((projMult() - 1) * 100)}%.`, P ? P.cost : null); } }
   $("invGrow").textContent = Tx`Rast kvarta: stanari plaćaju +${grPct()}%${PRES.pts ? Tx` · prestiž +${presPct()}%` : ""}` + (S.proj ? Tx` · projekti +${Math.round((projMult() - 1) * 100)}%` : "") + " · " + Tx`kuća može da raste do ${grMax()} koraka`;
@@ -2502,12 +2508,12 @@ function step(dt) {
   S.sat = n ? satSum / n : 0;
   const active = hoods.filter(h => h.state !== "flee").length;
   if (S.phase === "night") {
-    const pay = Math.max(0, val - active * .2) * (S.ev && S.ev.type === "holiday" ? 1.3 : 1) * PRES.mult * (1 + INV.market.mult * invLv("market")) * projMult(), fuel = used * FUEL_PER_POWER * (S.solar ? .7 : 1) * (1 - repDiscount()) * (S.tariff || 1);
-    S.nightVal += pay * dt; S.nightN += dt;
-    S.money += pay * dt; S.led.pay += pay * dt;
+    const pay = Math.max(0, val - active * .2) * (S.ev && S.ev.type === "holiday" ? 1.3 : 1) * PRES.mult * (1 + INV.market.mult * invLv("market")) * projMult() * rivalPayK() * rushK(), fuel = used * FUEL_PER_POWER * (S.solar ? .7 : 1) * (1 - repDiscount()) * (S.tariff || 1);
+    S.nightVal += pay * dt / rushK(); S.nightN += dt;   // an event does not raise the day pay
+    S.money += pay * dt; S.led.pay += pay * dt; rushGot(pay * dt, rushK());
     S.money = Math.max(0, S.money - fuel * dt); S.led.fuel += fuel * dt;
     S.inc = pay - fuel;
-  } else { S.inc = S.dayRate; S.money += S.dayRate * dt; S.led.pay += S.dayRate * dt; }
+  } else { const k = rushK(); S.inc = S.dayRate * k; S.money += S.dayRate * k * dt; S.led.pay += S.dayRate * k * dt; rushGot(S.dayRate * k * dt, k); }
   // jobs & vans
   const spd = 92 * SPEED_MULT[S.speedLv] * (S.phase === "day" ? 1.2 : 1) * (S.phase === "night" && S.weather === "snow" ? .8 : 1);   // a bit faster than traffic, not flying past it
   keepDistance(dt);   // every vehicle brakes behind the one in front, cars pull aside for the service van and the patrol
@@ -3341,18 +3347,30 @@ function projBuy() {
 // Each one: buy more of it (every unit costs ×g more), it earns inc × count every t seconds. Without a manager you tap "Naplati"
 // when the bar is full; a manager collects by himself (also while you are away). At 25, 50, 100, 200 … units its income doubles.
 // They earn more when the quarter is lit (the business lives off your lamps): × (0.1 + 0.9 × light), and the prestige bonus counts too.
-const FIRMS = [
+const FIRMS_BASE = [
   {id:"bulbs", cost:50, g:1.07, inc:2, t:6, mgr:300},
   {id:"svc", cost:600, g:1.08, inc:30, t:15, mgr:3000},
   {id:"power", cost:6000, g:1.09, inc:240, t:36, mgr:25000},
   {id:"fab", cost:60000, g:1.1, inc:1800, t:72, mgr:200000},
   {id:"show", cost:600000, g:1.11, inc:13500, t:144, mgr:1500000},
 ];
+// The new world (Grad na moru) has its own businesses, dearer but they earn more (like the Moon in AdVenture Capitalist).
+const FIRMS_SEA = [
+  {id:"kiosk", cost:80, g:1.07, inc:4, t:6, mgr:500},
+  {id:"boat", cost:1000, g:1.08, inc:55, t:15, mgr:5000},
+  {id:"tower", cost:10000, g:1.09, inc:450, t:36, mgr:40000},
+  {id:"port", cost:100000, g:1.1, inc:3400, t:72, mgr:320000},
+  {id:"casino", cost:1000000, g:1.11, inc:26000, t:144, mgr:2400000},
+];
+const FIRMS = SEA ? FIRMS_SEA : FIRMS_BASE;
+const firmOf = id => { const i = FIRMS_BASE.findIndex(F => F.id === id); return i >= 0 && FIRMS[i] ? FIRMS[i].id : id; };   // investors name a business of the first world; in the new world the one in the same place
 const FIRM_MS = [25, 50, 100, 200, 300, 400, 500];
 // Upgrades (like the cash upgrades in AdVenture Capitalist): each one makes one business earn ×3 for this game; the price climbs fast.
 const FIRM_UP_K = [40, 1500, 60000];   // price = the business's first-unit price × this
 const firmUpNames = id => ({bulbs:[Tx("Bolje police"), Tx("Prodaja preko interneta"), Tx("Lanac prodavnica")], svc:[Tx("Brži kombiji"), Tx("Noćna smena"), Tx("Ugovori sa opštinama")],
-  power:[Tx("Pametna brojila"), Tx("Novi dalekovod"), Tx("Berza struje")], fab:[Tx("Nova proizvodna traka"), Tx("Roboti"), Tx("Izvoz u svet")], show:[Tx("Laseri"), Tx("Dronovi"), Tx("Svetska turneja")]})[id];
+  power:[Tx("Pametna brojila"), Tx("Novi dalekovod"), Tx("Berza struje")], fab:[Tx("Nova proizvodna traka"), Tx("Roboti"), Tx("Izvoz u svet")], show:[Tx("Laseri"), Tx("Dronovi"), Tx("Svetska turneja")],
+  kiosk:[Tx("Hladnjak za sladoled"), Tx("Suncobrani"), Tx("Lanac kioska")], boat:[Tx("Brži motori"), Tx("Ture pod zvezdama"), Tx("Flota brodića")],
+  tower:[Tx("Nova sočiva"), Tx("Muzej u svetioniku"), Tx("Svetionik na razglednicama")], port:[Tx("Nove dizalice"), Tx("Kontejnerski brodovi"), Tx("Slobodna zona")], casino:[Tx("Neonska fasada"), Tx("Koncerti na terasi"), Tx("Kruzeri dolaze")]})[id];
 const firmUpN = id => Math.min(FIRM_UP_K.length, (S.firmUp && S.firmUp[id]) | 0);
 const firmUpCost = F => Math.round(F.cost * FIRM_UP_K[firmUpN(F.id)] / 10) * 10;
 function firmUpBuy(id) {
@@ -3361,12 +3379,15 @@ function firmUpBuy(id) {
   S.money -= c; S.led.buy += c; S.firmUp[id] = firmUpN(id) + 1; SFX.win(); recSet(r => { r.firmUp = Math.max(r.firmUp || 0, Object.values(S.firmUp).reduce((a, v) => a + v, 0)); });
   banner(Tx`Unapređenje: ${nm}`, Tx`${firmName(id)} od sada zarađuje ×3.`); save();
 }   // each milestone: that business earns ×2
-const firmName = id => ({bulbs:Tx("Prodavnica sijalica"), svc:Tx("Servis za druge kvartove"), power:Tx("Prodaja struje"), fab:Tx("Fabrika lampi"), show:Tx("Svetlosni šou")})[id];
+const firmName = id => ({bulbs:Tx("Prodavnica sijalica"), svc:Tx("Servis za druge kvartove"), power:Tx("Prodaja struje"), fab:Tx("Fabrika lampi"), show:Tx("Svetlosni šou"),
+  kiosk:Tx("Kiosk na plaži"), boat:Tx("Noćni brodići"), tower:Tx("Ture do svetionika"), port:Tx("Lučki dok"), casino:Tx("Kazino na obali")})[id];
+const FIRM_ICO = {bulbs:"💡", svc:"🔧", power:"⚡", fab:"🏭", show:"🎆", kiosk:"🍦", boat:"⛵", tower:"🗼", port:"⚓", casino:"🎰"};
+const firmShort = id => ({bulbs:Tx("SIJALICE"), svc:Tx("SERVIS"), power:Tx("STRUJA"), fab:Tx("FABRIKA"), show:Tx("ŠOU"), kiosk:Tx("KIOSK"), boat:Tx("BRODIĆI"), tower:Tx("SVETIONIK"), port:Tx("DOK"), casino:Tx("KAZINO")})[id];
 const firmS = id => { S.firm = S.firm || {}; return S.firm[id] || (S.firm[id] = {n:0, p:0, m:false}); };
 const firmMs = n => FIRM_MS.filter(v => n >= v).length;   // milestones reached
 const firmNextMs = n => FIRM_MS.find(v => n < v) || null;
 const firmK = () => PRES.mult * (.1 + .9 * Math.min(1, S.cover || 0));
-const firmPay = F => { const f = firmS(F.id); return F.inc * f.n * 2 ** firmMs(f.n) * firmK() * dealFirmK(F.id) * 3 ** firmUpN(F.id); };
+const firmPay = F => { const f = firmS(F.id); return F.inc * f.n * 2 ** firmMs(f.n) * firmK() * dealFirmK(F.id) * 3 ** firmUpN(F.id) * rivalK() * rushK(); };
 const firmOpen = i => i === 0 || firmS(FIRMS[i - 1].id).n > 0;
 let firmMode = 1;   // buy ×1, ×10 or as many as you can (0)
 function firmCost(F, k) { const n = firmS(F.id).n; return Math.ceil(F.cost * F.g ** n * (F.g ** k - 1) / (F.g - 1)); }
@@ -3376,15 +3397,15 @@ function firmBuy(id) {
   const i = FIRMS.findIndex(F => F.id === id), F = FIRMS[i]; if (!F || !firmOpen(i)) return;
   const k = firmBuyN(F), c = firmCost(F, k); if (S.money < c) { msg(Tx`Treba ti ${fmtK(c)} $.`, true); SFX.err(); return; }
   const f = firmS(id), ms0 = firmMs(f.n);
-  S.money -= c; S.led.buy += c; f.n += k; SFX.buy();
+  S.money -= c; S.led.buy += c; f.n += k; SFX.buy(); firmHost(id);
   if (firmMs(f.n) > ms0) { SFX.win(); banner(Tx`${firmName(id)}: ${f.n} komada!`, Tx`Zarada ove firme se duplira (×${2 ** firmMs(f.n)}).` + (firmNextMs(f.n) ? " " + Tx`Sledeće duplo na ${firmNextMs(f.n)}.` : "")); }
-  else if (f.n === k && !f.m) msg(Tx`${firmName(id)} radi! Kad se traka napuni, dodirni Naplati. Menadžer naplaćuje sam.`);
+  else if (f.n === k && !f.m) msg(Tx`${firmName(id)} radi! Radnja sa natpisom je sad u kvartu. Kad se traka napuni, dodirni Naplati. Menadžer naplaćuje sam.`);
   recSet(r => { r.firmN = Math.max(r.firmN || 0, f.n); r.firms = Math.max(r.firms || 0, FIRMS.filter(F => firmS(F.id).n > 0).length); });
   save();
 }
 function firmCollect(id) {
   const F = FIRMS.find(F => F.id === id), f = firmS(id); if (!F || f.p < 1) return;
-  const v = firmPay(F); S.money += v; S.led.firm += v; f.p = 0; SFX.buy(); msg(Tx`${firmName(id)}: +${fmtK(Math.round(v))} $`);
+  const rx = f.rx && rushK() === 1 ? RUSH_K : 1, v = firmPay(F) * rx; S.money += v; S.led.firm += v; f.p = 0; f.rx = 0; rushGot(v, rx > 1 ? RUSH_K : rushK()); SFX.buy(); msg(Tx`${firmName(id)}: +${fmtK(Math.round(v))} $`);
 }
 function firmHire(id) {
   const F = FIRMS.find(F => F.id === id), f = firmS(id); if (!F || f.m || !f.n) return;
@@ -3397,7 +3418,7 @@ function firmHire(id) {
 function firmTick(dt) {
   for (const F of FIRMS) { const f = S.firm && S.firm[F.id]; if (!f || !f.n) continue;
     if (f.p < 1) f.p += dt / F.t;
-    if (f.p >= 1) { if (f.m) { const k = Math.floor(f.p), v = firmPay(F) * k; S.money += v; S.led.firm += v; f.p -= k; } else f.p = 1; } }
+    if (f.p >= 1) { if (f.m) { const k = Math.floor(f.p), v = firmPay(F) * k; S.money += v; S.led.firm += v; f.p -= k; rushGot(v, rushK()); } else { f.p = 1; if (rushK() > 1) f.rx = 1; } } }   // a bar that filled during an event keeps its ×5 until collected
 }
 const firmReady = () => FIRMS.some(F => { const f = S.firm && S.firm[F.id]; return f && f.n && !f.m && f.p >= 1; });
 const FIRM_AWAY = .5;
@@ -3433,6 +3454,107 @@ if ($("firms")) $("firms").addEventListener("click", e => {
 });
 if ($("firmMode")) $("firmMode").onclick = () => { firmMode = firmMode === 1 ? 10 : firmMode === 10 ? 0 : 1; SFX.click(); updateUI(); };
 
+// ---------- Businesses on the map: every business you own gets a shop with a lit sign on one building ----------
+// Only a sign over a building (like the investors' signs), the layout of the quarter does not change.
+function hostPick(zone, big) {   // a free building for a sign; big = the largest free one, else a middle-sized one so the signs spread out
+  const used = new Set([...Object.values(S.deals || {}), ...Object.values(S.firmHouse || {}), ...Object.values(S.rivalHouse || {})]), z = zone && ZONES2[zone];
+  const pool = houses.filter(h => hOn(h) && !used.has(h.id) && (!z || inRect(h.cx, h.cy, z.r))).sort((a, b) => b.w * b.h - a.w * a.h);
+  const h = big ? pool[0] : pool[Math.floor(pool.length * (.15 + .5 * Math.random()))];
+  return (h || pool[0] || houses.find(h => hOn(h)) || houses[0]).id;
+}
+function firmHost(id) { S.firmHouse = S.firmHouse || {}; if (S.firmHouse[id] == null && houses.length) S.firmHouse[id] = hostPick(null, false); }
+function signAt(x, y, t, bg, line, col) {
+  ctx.font = "700 11px Barlow Condensed, sans-serif"; ctx.textAlign = "center"; const tw = ctx.measureText(t).width + 10;
+  uprightAt(ctx, x, y, () => { const zf = Math.max(1, 1.05 / pxPerU()); ctx.translate(x, y); ctx.scale(zf, zf); ctx.translate(-x, -y);
+    if (S.phase === "night") { ctx.shadowColor = line; ctx.shadowBlur = 10; }
+    ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x - tw / 2, y - 11, tw, 15, 4); ctx.fill(); ctx.shadowBlur = 0;
+    ctx.strokeStyle = line; ctx.lineWidth = 1.2; ctx.stroke(); ctx.fillStyle = col; ctx.fillText(t, x, y); });
+}
+function drawFirms() {
+  for (const F of FIRMS) { const f = S.firm && S.firm[F.id]; if (!f || !f.n) continue;
+    if (!S.firmHouse || S.firmHouse[F.id] == null) firmHost(F.id);   // businesses bought before the signs existed
+    const h = houses[S.firmHouse[F.id]]; if (!h || !hOn(h)) continue;
+    signAt(h.cx, h.cy - 10, `${FIRM_ICO[F.id] || "🏪"} ${firmShort(F.id)} ${f.n}`, "rgba(6,18,34,.9)", "#6fc3ff", "#d6efff"); }
+  for (const R of RIVALS) { const st = S.rivals && S.rivals[R.id], id = S.rivalHouse && S.rivalHouse[R.id], h = id != null && houses[id];
+    if (!h || !(S.rival && S.rival.id === R.id || st === "buy")) continue;
+    if (st === "buy") signAt(h.cx, h.cy - 10, `${R.ico} ${rivalName(R.id).toUpperCase()} · ${Tx("TVOJE")}`, "rgba(30,20,6,.9)", "#ffd84a", "#ffe9a8");
+    else signAt(h.cx, h.cy - 10, `${R.ico} ${rivalName(R.id).toUpperCase()} −30%`, "rgba(40,8,8,.9)", "#ff6b5a", "#ffd0c8"); }
+}
+
+// ---------- Rival company: a competitor opens a shop in your quarter and sells cheaper lamps ----------
+// While he is here your businesses earn 30% less and residents pay 10% less. Two ways out:
+// outshine him (keep the quarter lit and the residents happy for N nights in a row: he closes and you get a reward),
+// or buy him out (his shop becomes yours: all your businesses earn +25% until prestige). One rival at a time.
+const RIVALS = [
+  {id:"cheap", ico:"🏪", from:6, need:3, lit:80, sat:.6, min:3000, k:300},
+  {id:"mega", ico:"🏢", from:14, need:3, lit:90, sat:.75, min:40000, k:500},
+];
+const RIVAL_FIRM = .7, RIVAL_PAY = .9, RIVAL_BUY = .25, RIVAL_CHANCE = .5;
+const rivalName = id => ({cheap:Tx("Jeftina svetla"), mega:Tx("MegaLux")})[id];
+const rivalK = () => (S.rival ? RIVAL_FIRM : 1) * (1 + RIVAL_BUY * RIVALS.filter(R => S.rivals && S.rivals[R.id] === "buy").length);
+const rivalPayK = () => S.rival ? RIVAL_PAY : 1;
+const rivalCost = R => Math.round(Math.max(R.min, firmRateRaw() * R.k) / 100) * 100;
+const firmRateRaw = () => FIRMS.reduce((a, F) => { const f = S.firm && S.firm[F.id]; return a + (f && f.n ? F.inc * f.n * 2 ** firmMs(f.n) * firmK() * dealFirmK(F.id) * 3 ** firmUpN(F.id) / F.t : 0); }, 0);   // without the rival and event factors
+const rivalCond = R => Tx`Nadmaši ga: ${R.need} noći zaredom bar ${R.lit}% svetla i bar ${Math.round(R.sat * 100)}% zadovoljnih stanara.`;
+function rivalDawn() {   // at every dawn: a rival may come, or the fight goes on
+  S.rivals = S.rivals || {}; S.rivalHouse = S.rivalHouse || {};
+  const A = S.rival, R = A && RIVALS.find(r => r.id === A.id);
+  if (R) {
+    if (nightLit() >= R.lit && S.sat >= R.sat) A.ok++; else A.ok = 0;
+    if (A.ok >= R.need) {
+      const b = Math.round(Math.max(500, rivalCost(R) * .3) / 10) * 10; S.money += b; S.led.bounty += b; S.rep = Math.min(100, S.rep + 5);
+      S.rivals[R.id] = "won"; S.rival = null; SFX.win(); recSet(r => { r.rivals = (r.rivals || 0) + 1; });
+      const t = Tx`${rivalName(R.id)} je zatvorio radnju: stanari hoće tvoje svetlo! Nagrada +${fmtK(b)} $, ugled +5.`;
+      setTimeout(() => banner(Tx("Pobedio si konkurenta!"), t), 900); return t;
+    }
+    return Tx`Konkurent ${rivalName(R.id)}: ${A.ok} od ${R.need} noći zaredom (treba ${R.lit}% svetla i ${Math.round(R.sat * 100)}% zadovoljnih).`;
+  }
+  const n = RIVALS.find(r => !S.rivals[r.id]);
+  if (!n || S.night < n.from || !FIRMS.some(F => firmS(F.id).n > 0) || Math.random() > RIVAL_CHANCE) return "";
+  S.rival = {id:n.id, ok:0}; S.rivalHouse[n.id] = hostPick(null, false); SFX.alarm();
+  setTimeout(() => banner(Tx`${n.ico} Konkurent: ${rivalName(n.id)}`, Tx`Otvorio je radnju u tvom kvartu i prodaje jeftinije lampe. Dok je tu, firme zarađuju 30% manje, a stanari plaćaju 10% manje.` + " " + rivalCond(n) + " " + Tx`Ili ga kupi u Prodavnici, pod Firmama (${fmtK(rivalCost(n))} $).`), 900);
+  return Tx`Stigao je konkurent: ${rivalName(n.id)}.`;
+}
+function rivalBuy() {
+  const R = S.rival && RIVALS.find(r => r.id === S.rival.id); if (!R) return;
+  const c = rivalCost(R); if (S.money < c) { msg(Tx`Treba ti ${fmtK(c)} $.`, true); SFX.err(); return; }
+  S.money -= c; S.led.buy += c; S.rivals[R.id] = "buy"; S.rival = null; SFX.win(); recSet(r => { r.rivals = (r.rivals || 0) + 1; });
+  banner(Tx`Kupio si: ${rivalName(R.id)}`, Tx("Njegova radnja je sad tvoja. Sve firme zarađuju +25% do prestiža.")); save();
+}
+function rivalUI() {
+  const box = $("rivalBox"); if (!box) return;
+  const R = S.rival && RIVALS.find(r => r.id === S.rival.id), own = RIVALS.filter(r => S.rivals && S.rivals[r.id] === "buy");
+  let h = "";
+  if (R) { const c = rivalCost(R);
+    h += `<div class="firm rival"><div class="firm-top"><b>${R.ico} ${Tx("Konkurent")}: ${rivalName(R.id)}</b><span class="firm-n">${S.rival.ok}/${R.need}</span></div>` +
+      `<small>${Tx("Prodaje jeftinije lampe: firme −30%, stanari −10%.")} ${rivalCond(R)}</small>` +
+      `<div class="firm-btns"><button type="button" class="rival-buy${S.money < c ? " cant" : ""}">${Tx("Kupi konkurenta")}<em>${fmtK(c)} $</em></button></div></div>`; }
+  if (own.length) h += `<p class="inv-grow">${Tx`Tvoje bivše konkurentske radnje: ${own.map(r => r.ico + " " + rivalName(r.id)).join(", ")} (firme +${Math.round(RIVAL_BUY * 100 * own.length)}%).`}</p>`;
+  setH(box, h); box.hidden = !h;
+}
+if ($("rivalBox")) $("rivalBox").addEventListener("click", e => { if (e.target.closest(".rival-buy")) { rivalBuy(); updateUI(); } });
+
+// ---------- Short events (a match, a city holiday, a concert): about 2 minutes of ×5 money if the quarter is well lit ----------
+// From night 3, every 7 to 12 minutes of play. While it runs, residents and businesses pay ×5, but only while at least
+// 70% of the quarter is lit; with less light it pays as usual. A business bar that filled during it keeps its ×5 until you collect.
+const RUSH = [{id:"match", ico:"⚽"}, {id:"fest", ico:"🎉"}, {id:"concert", ico:"🎸"}];
+const RUSH_LEN = 120, RUSH_K = 5, RUSH_LIT = .7, RUSH_FROM = 3;
+const rushName = id => ({match:Tx("Utakmica"), fest:Tx("Praznik u gradu"), concert:Tx("Koncert na trgu")})[id];
+const rushK = () => rush && S.cover >= RUSH_LIT ? RUSH_K : 1;
+let rush = null;   // not saved: an event ends when you leave the game
+function rushGot(v, k) { if (rush && k > 1) rush.got += v * (1 - 1 / k); }
+function rushTick(dt) {
+  if (S.night < RUSH_FROM) return;
+  if (rush) { rush.t -= dt; if (rush.t <= 0) { const g = Math.round(rush.got), R = RUSH.find(r => r.id === rush.id); rush = null; recSet(r => { r.rush = (r.rush || 0) + 1; });
+      banner(R.ico + " " + ({match:Tx("Utakmica je gotova"), fest:Tx("Praznik u gradu je gotov"), concert:Tx("Koncert je gotov")})[R.id], g > 0 ? Tx`Zaradio si +${fmtK(g)} $ više nego inače.` : Tx("Kvart nije bio dovoljno osvetljen, pa nije bilo dodatne zarade.")); if (g > 0) SFX.win(); } return; }
+  if (S.rushT == null) S.rushT = rnd(240, 420);
+  S.rushT -= dt; if (S.rushT > 0 || S.big || S.banner) return;
+  const R = RUSH[Math.random() * RUSH.length | 0]; rush = {id:R.id, t:RUSH_LEN, got:0}; S.rushT = rnd(420, 720); SFX.alarm();
+  banner(Tx`${R.ico} ${rushName(R.id)}!`, Tx`Dve minute svi su napolju: stanari i firme plaćaju ×5, ali samo dok je bar ${Math.round(RUSH_LIT * 100)}% kvarta osvetljeno (sad ${Math.floor(S.cover * 100)}%).`);
+}
+const rushLabel = () => { if (!rush) return ""; const R = RUSH.find(r => r.id === rush.id), t = Math.ceil(rush.t);
+  return rushK() > 1 ? Tx`${R.ico} ${rushName(R.id)}: ×5 još ${t} s` : Tx`${R.ico} ${rushName(R.id)}: treba ${Math.round(RUSH_LIT * 100)}% svetla (sad ${Math.floor(S.cover * 100)}%)`; };
+
 // ---------- Investor offers: "keep the quarter lit like this and I will open my business here" ----------
 // From night 4 an investor sometimes offers a deal (only one at a time). Accept it, then meet the condition for N nights IN A ROW
 // before the deadline: a lit sign appears on a building, residents' pay brings a bit more every dawn, and one business earns ×2.
@@ -3450,10 +3572,10 @@ const dealWho = id => ({cafe:Tx("Vlasnica kafića"), shop:Tx("Trgovački lanac")
 const dealCond = D => ({cafe:Tx`Drži kvart osvetljen iznad 80% (prosek noći) ${D.need} noći zaredom.`, shop:Tx`${D.need} noći zaredom bez ijedne krađe, sa bar 60% svetla.`,
   factory:Tx`Daj mu Industrijsku zonu i struju: treba ti Industrijska zona, generator bar nivo 3 i 70% svetla, ${D.need} noći zaredom.`,
   hotel:Tx`Treba mu Centar sa šetalištem, ugled bar 75 i 75% svetla, ${D.need} noći zaredom.`, mall:Tx`Stanari moraju biti zadovoljni bar 80%, uz 85% svetla, ${D.need} noći zaredom.`})[D.id];
-const dealFirmK = id => DEALS.some(D => D.firm === id && S.deals && S.deals[D.id] != null) ? 2 : 1;
+const dealFirmK = id => DEALS.some(D => firmOf(D.firm) === id && S.deals && S.deals[D.id] != null) ? 2 : 1;
 const dealPct = () => DEALS.reduce((a, D) => a + (S.deals && S.deals[D.id] != null ? D.pct : 0), 0);
 function dealHost(D) {   // the building that gets the sign
-  const used = new Set(Object.values(S.deals || {})), z = D.zone && ZONES2[D.zone];
+  const used = new Set([...Object.values(S.deals || {}), ...Object.values(S.firmHouse || {}), ...Object.values(S.rivalHouse || {})]), z = D.zone && ZONES2[D.zone];
   const ok = h => hOn(h) && !used.has(h.id) && (!z || inRect(h.cx, h.cy, z.r));
   const pool = houses.filter(ok).sort((a, b) => b.w * b.h - a.w * a.h);
   return (pool[0] || houses.find(h => hOn(h) && !used.has(h.id)) || houses[0]).id;
@@ -3465,7 +3587,7 @@ function dealDawn() {   // called at every dawn: progress of the accepted deal, 
     if (D.ok()) A.ok++; else A.ok = 0;
     if (A.ok >= D.need) {
       S.deals[D.id] = dealHost(D); S.deal = null; S.dealCd = S.night + 2; SFX.win(); recSet(r => { r.deals = Math.max(r.deals || 0, Object.keys(S.deals).length); });
-      line = Tx`${D.ico} ${dealName(D.id)} je otvoren! Stanari plaćaju +${Math.round(D.pct * 100)}% preko investitora, a ${firmName(D.firm)} zarađuje ×2.`;
+      line = Tx`${D.ico} ${dealName(D.id)} je otvoren! Stanari plaćaju +${Math.round(D.pct * 100)}% preko investitora, a ${firmName(firmOf(D.firm))} zarađuje ×2.`;
       setTimeout(() => banner(Tx`${D.ico} ${dealName(D.id)} je otvoren!`, line), 600);
     } else if (S.night >= A.until) { S.deal = null; S.dealCd = S.night + 2; line = Tx`Investitor je odustao: ${dealName(D.id)} se neće otvoriti. Stiže nova ponuda za koju noć.`; }
     else line = Tx`Investitor (${dealName(D.id)}): ${A.ok} od ${D.need} noći zaredom, rok noć ${A.until}.`;
@@ -3476,6 +3598,7 @@ function dealDawn() {   // called at every dawn: progress of the accepted deal, 
   }
   S.dealTh = 0;
   { const c = ccDawn(); if (c) line = (line ? line + " " : "") + c; }
+  { const c = rivalDawn(); if (c) line = (line ? line + " " : "") + c; }
   const pct = dealPct(); if (pct && S.led.pay > 0) { const v = Math.round(S.led.pay * pct); S.money += v; S.led.inv += v; line = (line ? line + " " : "") + Tx`Investitori +${v} $.`; }
   return line;
 }
@@ -3486,7 +3609,7 @@ function dealShow() {
   el.querySelector(".dn-t").textContent = `${D.ico} ${dealWho(D.id)}: ${dealName(D.id)}`;
   el.querySelector(".gw-sub").textContent = Tx`„Ako ispuniš uslov, otvaram ${dealName(D.id)} u tvom kvartu.“`;
   el.querySelector(".dn-notes").innerHTML = [Tx`<b>Uslov:</b> ${dealCond(D)}`, Tx`<b>Rok:</b> ${D.need + DEAL_EXTRA} noći od prihvatanja.`,
-    Tx`<b>Nagrada:</b> zgrada na mapi, stanari plaćaju +${Math.round(D.pct * 100)}% svake zore i ${firmName(D.firm)} zarađuje ×2 (važi do prestiža).`].map(t => `<li>${t}</li>`).join("");
+    Tx`<b>Nagrada:</b> zgrada na mapi, stanari plaćaju +${Math.round(D.pct * 100)}% svake zore i ${firmName(firmOf(D.firm))} zarađuje ×2 (važi do prestiža).`].map(t => `<li>${t}</li>`).join("");
   $("dealYes").textContent = Tx("Prihvati");
   dealWas = S.paused; S.paused = true; setPauseLabel(); el.hidden = false; SFX.coin();
 }
@@ -3596,7 +3719,7 @@ function presDo() {
   presLoad(); recSet(r => { r.pres = Math.max(r.pres || 0, n); r.presPts = Math.max(r.presPts || 0, pts); });
   goalsClose(); clearSave(); saved = null; resetGame(); begin();
   S.money += 50 * n; S.tips.pres = 1; S.tips.gen80 = 0;
-  SFX.win(); banner(Tx`Prestiž ${n}!`, Tx`Novi početak: stanari zauvek plaćaju +${presPct()}%, a imaš +${50 * n} $ za start.`); save();
+  SFX.win(); banner(Tx`Prestiž ${n}!`, Tx`Novi početak: stanari zauvek plaćaju +${presPct()}%, a imaš +${50 * n} $ za start.` + (n === 1 && IZ.some(q => q.style === "sea") ? " " + Tx("Otključan je i novi svet: Grad na moru, pod peharom u Nivoima.") : "")); save();
 }
 let presHintT = 0;
 function presHint(dt) {   // once per game: tell the player that the quarter can be started again with a bonus
@@ -4168,7 +4291,7 @@ function render() {
   for (const k in ZONES2) { const z = ZONES2[k], r = z.r, own = S[z.key];   // zone names, above the houses and the badges, readable when zoomed out
     ctx.font = "700 12px Barlow Condensed, sans-serif"; ctx.textAlign = "center"; const t = k === "ind" ? (own ? Tx("INDUSTRIJA") : Tx`Industrija ${z.cost} $`) : own ? z.name.toUpperCase() : `${z.name} · ${z.cost} $`, tw = ctx.measureText(t).width + 8, [lx, ly] = zoneLabelAt(k, r, tw);
     uprightAt(ctx, lx, ly, () => { const zf = Math.max(1, 1.1 / pxPerU()); ctx.translate(lx, ly); ctx.scale(zf, zf); ctx.translate(-lx, -ly); ctx.fillStyle = "rgba(8,10,20,.78)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2 - 2, ly - 11, tw + 4, 15, 7.5); ctx.fill(); ctx.fillStyle = own ? "#e7dcc4" : "#f1c453"; ctx.fillText(t, lx, ly); }); }
-  drawDeals();
+  drawFirms(); drawDeals();
   if (!S.tips.thiefTag) for (const t of thieves) if (!t.gone && !t.sab) {   // only the very first thief gets a name tag (drawn with the badges, above the dark), so the player discovers him; later thieves sneak in the dark
     const lb = Tx`LOPOV · dodirni ga +${THIEF.reward} $`, h = 22 * Math.max(1.5, 22 / (20 * pxPerU())) + 6;
     ctx.font = "700 11px Barlow, sans-serif"; ctx.textAlign = "center"; const tw = ctx.measureText(lb).width + 12, ty = t.y + UPV.y * h, tx = t.x + UPV.x * h;
@@ -4228,7 +4351,7 @@ function render() {
   const sp = Math.round(S.sat * 100);
   const gl = MAP && S.goal >= 1 ? (S.auto ? Tx("Kvart radi sam") : Tx("Cilj: automatizuj kvart")) : S.goal === 0 ? Tx`Cilj: osvetli ceo kvart (${Math.floor(S.cover * 100)}%)` : S.goal === 1 ? Tx("Cilj: kupi stari kvart") : S.goal === 2 ? Tx`Cilj: osvetli i stari kvart (${Math.floor(S.cover * 100)}%)` : Tx("Svi ciljevi ispunjeni");
   const wl0 = S.phase === "night" && S.tariff > 1 ? Tx("Skupa struja +40%") : "";
-  const wl = evLabel() || (S.phase === "night" ? WX_LABEL() : "");
+  const wl = rushLabel() || evLabel() || (S.phase === "night" ? WX_LABEL() : "");
   const hl = S.phase === "day" ? Tx("Dan: popravke −50%") : S.patrol ? Tx("Patrola obilazi kvart…") : S.calm > 0 ? Tx`Mirno još ${fmtT(S.calm)}` : S.night < GANG_N ? Tx("Huligani dolaze od 2. noći") : BL && S.night === 1 && S.phase === "night" ? (MAP && (MAP.part === "my" || IZM) ? Tx`Težina ${BL + 1}: banda te već zna` : Tx`Težina Borče ${BL + 1}: banda te već zna`) : "";
   let ly;
   if (compact) {
@@ -4659,7 +4782,7 @@ function frame(now) {
   const dt = Math.min(.15, (now - last) / 1000); last = now;   // a slow frame no longer slows the game down: it runs in steps of at most 50 ms
   const hold = S.paused || (tut && !TUT[tut.i].wait && !TUT[tut.i].run);   // the game stands still while the tutorial explains
   if (hold) step(0); else for (let r = dt; r > 1e-6; r -= .05) step(Math.min(.05, r));
-  tutTick(dt); hintTick(dt); dailyTick(dt); achTick(dt); presHint(dt); if (S.started && !tut && (!S.paused || shopPaused)) firmTick(dt); if (!hold) { mgrTick(dt); reqTick(dt); }
+  tutTick(dt); hintTick(dt); dailyTick(dt); achTick(dt); presHint(dt); if (S.started && !tut && (!S.paused || shopPaused)) { firmTick(dt); rushTick(dt); } if (!hold) { mgrTick(dt); reqTick(dt); }
   ambT -= dt; if (ambT <= 0) { AMB.update(.2 - ambT); ambT = .2; }
   autoT -= dt; if (autoT <= 0) { autoT = 15; if (S.started && !hold) save(); }   // autosave every 15 s of play
   render();

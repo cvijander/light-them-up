@@ -75,5 +75,40 @@ const IQ = (() => {
       spots:[[372, 506], [160, 506]], cars:[[96, 300, 1.571, "#b8bec7"], [352, 300, 1.571, "#2f4a78"], [470, 880, 0, "#4a4f58"], [520, 640, 1.571, "#8c8f94"], [200, 500, 0, "#5a3d7a"]],
       zones:{ind:[570, 150, 44, 300], cen:[140, 150, 160, 300]}};
   })();
-  return [ind, tow];
+  // ---------- New world (after the first prestige): Grad na moru ----------
+  // A small seaside town: stone houses in narrow blocks, hotels on the quay, a harbour pier and the sea on the right.
+  // Played like quarters 2 and 3, but it has its own businesses (game.js FIRMS_SEA) and the strongest gang.
+  const sea = (() => {
+    const r = rng(41);
+    const H = [{y:110, x0:-60, x1:500, cl:1, n:"Primorska"}, {y:380, x0:-60, x1:500, cl:2, n:"Kapetanska"}, {y:650, x0:-60, x1:500, cl:2, n:"Ribarska"}, {y:900, x0:-60, x1:500, cl:1, n:"Lučka"}];
+    const V = [{x:90, y0:-60, y1:1060, cl:1, n:"Maslinova"}, {x:300, y0:-60, y1:1060, cl:1, n:"Kamena"}, {x:500, y0:-60, y1:1060, cl:3, n:"Obala"}];
+    const g = grid(H, V, [{h:1, c:520, a:500, b:640, cl:1, n:"Mol"}]);
+    const gen = [122, 150, 50, 112], depot = [384, 150, 66, 112], park = [120, 690, 270, 870];
+    const ex = [[gen[0] - 8, gen[1] - 8, gen[0] + gen[2] + 8, gen[1] + gen[3] + 8], [depot[0] - 8, depot[1] - 8, depot[0] + depot[2] + 8, depot[1] + depot[3] + 8], park, [190, 392, 240, 420], [440, 620, 480, 648]];
+    const bldg = [], xs = [[8, 72], [116, 278], [322, 478]], ys = [[8, 88], [134, 356], [404, 626], [674, 876], [924, 994]];
+    for (const [x0, x1] of xs) for (const [y0, y1] of ys) {
+      const quay = x0 > 300;   // the blocks by the sea: bigger hotels
+      for (let y = y0 + 4; y + 30 <= y1 - 2;) {
+        const hh = quay && r() < .5 ? 60 + (r() * 30 | 0) : 30 + (r() * 14 | 0);
+        if (y + hh > y1 - 2) break;
+        for (let x = x0 + 4; x + 28 <= x1 - 2;) {
+          const ww = quay && hh > 50 ? 56 + (r() * 20 | 0) : 28 + (r() * 14 | 0);
+          if (x + ww > x1 - 2) break;
+          const b = [x, y, x + ww, y + hh];
+          if (!hit(b, ex) && r() < .9) bldg.push([hh > 50 ? 2 : 1, rect(...b)]);
+          x += ww + 8 + (r() * 6 | 0);
+        }
+        y += hh + 10;
+      }
+    }
+    const river = [], bank = y => 538 + 10 * Math.sin(y / 120);   // the sea: everything right of the quay
+    for (let y = -120; y <= 1120; y += 40) river.push(bank(y), y);
+    river.push(900, 1120, 900, -120);
+    return {id:902, gx:0, gy:0, part:"iz", num:4, style:"sea", dist:"novi", name:"Grad na moru", streets:["Obala", "Kapetanska"], ...g, bldg,
+      green:[[0, rect(...park)]], water:[], river, foot:[[515, -60, 515, 1060]],
+      lm:[["crkva", "Crkva Sv. Nikole", 200, 300, []], ["pijaca", "Riblja pijaca", 400, 760, []]], border:rect(0, 0, 620, 1000), depot, gen, depotPt:[500, 206], depotAng:Math.PI,
+      spots:[[560, 520], [312, 656]], cars:[[78, 250, 1.571, "#d8d2c4"], [312, 520, 1.571, "#2f6a78"], [200, 122, 0, "#a8452f"], [420, 662, 0, "#2f4a78"], [488, 820, 1.571, "#e0e0e0"]],
+      zones:{ind:[330, 924, 150, 70], cen:[330, 404, 150, 220]}};
+  })();
+  return [ind, tow, sea];
 })();
