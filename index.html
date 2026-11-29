@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="styles.css?v=202611290730">
+<link rel="stylesheet" href="styles.css?v=202611290830">
 </head>
 <body>
 
@@ -40,6 +40,7 @@
         <div class="zoom" id="zoomBox" hidden><button type="button" id="zIn" aria-label="Uveličaj">+</button><button type="button" id="zOut" aria-label="Umanji">−</button><button type="button" id="zFit" aria-label="Cela mapa">⤢</button><button type="button" id="zIso" aria-label="Izometrijski pogled">ISO</button></div>
         <div class="dawn" id="dawn" hidden role="dialog" aria-label="Izveštaj u zoru"><div class="dn-t"></div><div class="dn-stars"></div><div class="dn-st"></div><div class="dn-goal" hidden></div><div class="dn-rows"></div><ul class="dn-notes"></ul><button class="big" id="dawnOk" type="button">U redu</button></div>
         <div class="dawn gw" id="genWarn" hidden role="dialog" aria-label="Generator je skoro pun"><div class="dn-t"></div><p class="gw-sub"></p><ul class="dn-notes"></ul><div class="gw-btns"><button class="big" id="gwShop" type="button">Otvori prodavnicu</button><div class="gw-row"><button class="ghost" id="gwGo" type="button" hidden>Ipak montiraj</button><button class="ghost" id="gwOk" type="button">Kasnije</button></div></div></div>
+        <div class="dawn gw" id="deal" hidden role="dialog" aria-label="Ponuda investitora"><div class="dn-t"></div><p class="gw-sub"></p><ul class="dn-notes"></ul><div class="gw-btns"><button class="big" id="dealYes" type="button">Prihvati</button><div class="gw-row"><button class="ghost" id="dealNo" type="button">Odbij</button></div></div></div>
         <div class="dawn" id="away" hidden role="dialog" aria-label="Dok te nije bilo"><div class="dn-t"></div><div class="dn-rows"></div><ul class="dn-notes"></ul><button class="big" id="awayOk" type="button">U redu</button></div>
       </div>
     </div>
@@ -67,6 +68,8 @@
     <div class="sec sec-ups sec-firms">
       <h2>Firme <button class="ghost firm-mode" id="firmMode" type="button">×1</button></h2>
       <p class="inv-grow" id="firmInfo"></p>
+      <p class="inv-grow deal-info" id="dealInfo" hidden></p>
+      <div class="firms cc-box" id="ccBox" hidden></div>
       <div class="firms" id="firms"></div>
     </div>
     <div class="sec sec-ups">
@@ -195,9 +198,9 @@
   </div>
 </div>
 
-<script src="i18n.js?v=202611290730"></script>
-<script src="borca-map.js?v=202611290730"></script>
-<script src="inv-maps.js?v=202611290730"></script>
-<script src="game.js?v=202611290730"></script>
+<script src="i18n.js?v=202611290830"></script>
+<script src="borca-map.js?v=202611290830"></script>
+<script src="inv-maps.js?v=202611290830"></script>
+<script src="game.js?v=202611290830"></script>
 </body>
 </html>

@@ -374,3 +374,5 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
 .firm-btns .firm-col{background:var(--good);color:#0b1120;font-weight:700;border-color:transparent}
 .sec-firms h2{display:flex;align-items:center;justify-content:space-between}
 .firm-mode{min-width:64px;height:32px;padding:0 10px;font-size:14px}
+.deal-info{color:#ffd84a}
+.cc-box{margin-bottom:6px}.firm.cc{border-color:#3b4a80}
