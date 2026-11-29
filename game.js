@@ -516,7 +516,7 @@ const vanBack = v => smoothRoute(v, route(v, vanGate(v)), {x:v.home.x, y:v.home.
 function smoothRoute(v, pts, bay) {
   const out = [], R = 20, unit = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1; return {x:dx / l, y:dy / l, l}; };
   const add = (x, y, sl = 1, rev) => { const q = {x, y}; if (sl < 1) q.sl = sl; if (rev) q.rev = true; out.push(q); };
-  const bez = (A, C, B, sl, rev, skip0) => { const n = Math.max(3, Math.ceil((Math.hypot(C.x - A.x, C.y - A.y) + Math.hypot(B.x - C.x, B.y - C.y)) / 3));
+  const bez = (A, C, B, sl, rev, skip0) => { const n = Math.max(4, Math.ceil((Math.hypot(C.x - A.x, C.y - A.y) + Math.hypot(B.x - C.x, B.y - C.y)) / 2));
     for (let i = skip0 ? 1 : 0; i <= n; i++) { const t = i / n, a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t; add(a * A.x + b * C.x + c * B.x, a * A.y + b * C.y + c * B.y, sl, rev); } };
   const loop = (B, f) => { const n = {x:f.y, y:-f.x}, D = 16, r = 5;   // U-turn: out ahead and across to the other side of the street, nose back the way it came
     for (let i = 1; i <= 14; i++) { const a = Math.PI * i / 14; add(B.x + f.x * D * Math.sin(a) + n.x * r * (1 - Math.cos(a)), B.y + f.y * D * Math.sin(a) + n.y * r * (1 - Math.cos(a)), .5); } };
@@ -528,7 +528,7 @@ function smoothRoute(v, pts, bay) {
     const u1 = i ? unit(L[i - 1], B) : {x:fin.x, y:fin.y, l:0};
     if (last) { if (i) add(B.x, B.y); fin = u1; break; }
     const u2 = unit(B, L[i + 1]), th = Math.acos(clamp(u1.x * u2.x + u1.y * u2.y, -1, 1));
-    if (th > 2.3) { if (i) add(B.x, B.y); loop(B, u1); if (u2.l > 50) add(B.x - u1.x * 30, B.y - u1.y * 30, .8); continue; }   // then ease back to the middle of the street
+    if (th > 2.3) { if (i) add(B.x, B.y); loop(B, u1); const m = Math.min(30, u2.l * .6); if (m > 4) add(B.x - u1.x * m, B.y - u1.y * m, .8); continue; }   // then ease back to the middle of the street
     if (th < .05) { if (i) add(B.x, B.y); continue; }
     if (!i) { const k = Math.min(10, u2.l * .5); bez(B, {x:B.x + u1.x * k, y:B.y + u1.y * k}, {x:B.x + u2.x * k, y:B.y + u2.y * k}, .7, false, true); continue; }   // starts off at an angle: steer onto the street
     const t = Math.min(R * Math.tan(th / 2), u1.l * .5, u2.l * .5);
@@ -543,7 +543,7 @@ function smoothRoute(v, pts, bay) {
   }
   return out;
 }
-function addVan() { const i = vans.length, hm = {x:DEPR.x + 31, y:DEPR.y + 35 + (i % 4) * 22}, v = {i, x:hm.x, y:hm.y, home:hm, path:[], state:"home", job:null, t:0}; const g = vanGate(v); v.ang = v.homeAng = g.x < hm.x ? Math.PI : 0; vans.push(v); }   // straight in its bay, nose toward the street
+function addVan() { const i = vans.length, hm = {x:DEPR.x + 31, y:DEPR.y + 35 + (i % 4) * 22}, v = {i, x:hm.x, y:hm.y, home:hm, path:[], state:"home", job:null, t:0, sharp:true}; const g = vanGate(v); v.ang = v.homeAng = g.x < hm.x ? Math.PI : 0; vans.push(v); }   // straight in its bay, nose toward the street
 function startLamps() {
   if (MAP) return startLampsMap();
   const at = (rx, ry) => slots.find(s => s.rx === rx && s.ry === ry);
@@ -2622,8 +2622,8 @@ function keepDistance(dt) {
       f = Math.min(f, clamp((g - 2) / (m.pri > 2 ? 40 : 20), 0, 1));
     }
     o.tf = f;
-    if (!m.car) { const t = (o.dodgeT || 0) > 0 ? o.dodgeS : 0, z = o.dz || 0; if (m.mv) o.dz = z + clamp(t - z, -22 * dt, 22 * dt); o.dodgeT = Math.max(0, (o.dodgeT || 0) - dt);   // eased: it steers aside, it doesn't jump; standing still it doesn't slide sideways
-      o.yaw = m.mv && dt > 0 ? clamp(Math.atan2((o.dz - z) / dt, 92 * Math.max(.3, o.tf)), -.35, .35) : 0; }   // and the nose turns the way it moves over, so it doesn't float sideways like a boat
+    if (!m.car) { const t = (o.dodgeT || 0) > 0 ? o.dodgeS : 0, z = o.dz || 0; const go = 92 * SPEED_MULT[S.speedLv] * Math.max(o.tf, t ? .3 : 0) * dt * .3; if (m.mv) o.dz = z + clamp(t - z, -go, go); o.dodgeT = Math.max(0, (o.dodgeT || 0) - dt);   // eased: it steers aside, it doesn't jump; standing still it doesn't slide sideways
+      o.yaw = m.mv && go > 0 ? Math.atan2(o.dz - z, go / .3) : 0; if (t && o.tf < .3) o.tf = .3; }   // and the nose turns the way it moves over, so it doesn't float sideways like a boat
     o.bT = f < .25 ? (o.bT || 0) + dt : Math.max(0, (o.bT || 0) - dt * 2);
     if (o.bT > (mutual ? 1.2 : 3.5)) { o.bT = 0; o.ghostT = 1.6; o.tf = 1; }   // stuck: squeeze past instead of standing there forever
   }
@@ -2634,7 +2634,7 @@ const nrm = v => { const l = Math.hypot(v.x, v.y) || 1; return {x:v.x / l, y:v.y
 const VDN = nrm(unproj(0, 1)), LDN = nrm(unproj(-1, .35));   // on the ground: toward the viewer, toward the light
 const pxPerU = () => sc * VZ / Math.min(2, window.devicePixelRatio || 1);   // css px per projected unit
 function vSize(L) { return Math.min(2.2, Math.max(1, 20 / (2 * L * pxPerU()))); }   // zoomed far out, cars keep a readable size
-function smoothAng(o, a) { if (o.va == null || !isFinite(o.va)) o.va = a; let d = a - o.va; d = Math.atan2(Math.sin(d), Math.cos(d)); o.va += d * Math.min(1, .22); return o.va; }   // turn into a corner, don't snap
+function smoothAng(o, a) { if (o.va == null || !isFinite(o.va)) o.va = a; let d = a - o.va; d = Math.atan2(Math.sin(d), Math.cos(d)); o.va += d * (o.sharp ? .65 : .22); return o.va; }   // turn into a corner, don't snap
 // One box: length a0..a1 along the car, half width w, from height z0 to z1 (screen units). ti = how much the top is pulled in (a rounded cabin).
 // col = body colour; opt.face(i, pts) draws details on a visible wall (i: 0 front, 1 left, 2 rear, 3 right), opt.top(pts) on the roof.
 function vBox(x, y, c, s, a0, a1, w, z0, z1, col, opt = {}) {
@@ -3786,7 +3786,7 @@ function render() {
   shiftV(1);   // draw vans and the patrol where they steer aside, then put them back on their route
   for (const v of vans) drawVan(v);
   if (S.patrol) {
-    const P = S.patrol; drawVehicle(P, P.x, P.y, P.ang + (P.yaw || 0), "police", "#eef1f6", S.phase === "night" ? "on" : "off");   // the patrol is a 3D police car with a flashing light bar
+    const P = S.patrol; P.sharp = true; drawVehicle(P, P.x, P.y, P.ang + (P.yaw || 0), "police", "#eef1f6", S.phase === "night" ? "on" : "off");   // the patrol is a 3D police car with a flashing light bar
   }
   for (const v of vans) {
     if (v.state === "work") { const onb = (performance.now() / 250 | 0) % 2; ctx.fillStyle = onb ? "#ffb02e" : "#7a4b0a"; ctx.shadowColor = "#ffb02e"; ctx.shadowBlur = onb ? 10 : 0; ctx.beginPath(); ctx.arc(v.x, v.y, 3, 0, 6.28); ctx.fill(); ctx.shadowBlur = 0; }
