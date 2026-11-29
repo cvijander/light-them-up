@@ -991,7 +991,10 @@ const routesNow = () => ROUTES.filter(r => !r.plot || S.unlocked);
 function lampAlpha(L) { return L.life < .15 ? (Math.random() < .12 ? .25 : .85) : 1; }
 function msg(t, hot) { const el = document.getElementById("msg"); el.textContent = t; el.classList.toggle("hot", !!hot); S.msgT = 5; }
 function banner(title, sub) { S.banner = {title, sub, t0:performance.now()}; msg(title + " " + sub); }   // a short card at the top of the map: 2.5 to 4.5 s (by text length), a tap closes it
-function float(x, y, text, col = "#f1c453", big = false) { floats.push({x, y, text, col, t:0, big}); }
+function float(x, y, text, col = "#f1c453", big = false) {
+  const o = floats.find(f => f.base === text && f.t < 1.2 && Math.hypot(f.x - x, f.y - y) < 160);   // the same note close by (two lamps got a bulb at once): one note "×2"
+  if (o) { o.n++; o.text = text + " ×" + o.n; o.t = 0; return; }
+  floats.push({x, y, text, base:text, n:1, col, t:0, big}); }
 function burst(x, y, col, n, sp = 80) { for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = rnd(.3, 1) * sp; parts.push({x, y, vx:Math.cos(a) * v, vy:Math.sin(a) * v, t:0, life:rnd(.4, .9), col, sz:rnd(1, 2.6)}); } }
 let coverKey = "";
 function computeCover() {
@@ -2327,7 +2330,7 @@ function updateUI() {
     const lv = invLv(k), max = lv >= I.max;
     setUp(e, invTitle(k) + (lv ? ` <small class="lvl">${lv}/${I.max}</small>` : ""), invDesc(k), max ? null : invCost(k));
     if (!max && !I.need(lv)) { e.classList.add("cant"); e.querySelector("span:last-child").textContent = Tx("Zaključano"); } }
-  firmUI(); dealUI(); ccUI(); rivalUI(); propUI();
+  firmUI(); dealUI(); ccUI(); rivalUI(); propUI(); nextQUI();
   { const P = projNext(), e = $("upProj"); if (e) { setUp(e, Tx`Veliki projekat ${Math.min(PROJ.length, (S.proj | 0) + 1)}/${PROJ.length}` + (P ? ": " + projName(P.id) : ""),
       P ? Tx`Stanari plaćaju još +${Math.round(P.k * 100)}% (sad +${Math.round((projMult() - 1) * 100)}%). Važi do prestiža.` : Tx`Svi projekti su gotovi: stanari plaćaju +${Math.round((projMult() - 1) * 100)}%.`, P ? P.cost : null); } }
   $("invGrow").textContent = Tx`Rast kvarta: stanari plaćaju +${grPct()}%${PRES.pts ? Tx` · prestiž +${presPct()}%` : ""}` + (S.proj ? Tx` · projekti +${Math.round((projMult() - 1) * 100)}%` : "") + " · " + Tx`kuća može da raste do ${grMax()} koraka`;
@@ -3470,15 +3473,39 @@ function signAt(x, y, t, bg, line, col) {
     ctx.fillStyle = bg; ctx.beginPath(); ctx.roundRect(x - tw / 2, y - 11, tw, 15, 4); ctx.fill(); ctx.shadowBlur = 0;
     ctx.strokeStyle = line; ctx.lineWidth = 1.2; ctx.stroke(); ctx.fillStyle = col; ctx.fillText(t, x, y); });
 }
+// All the signs (businesses, investors, rivals, contracts) are laid out together on screen, so they never cover each other:
+// a sign that would overlap one already placed moves up or down a step, and a thin line leads back to its building.
+let signQ = null;
+function signAdd(x, y, t, bg, line, col) { if (signQ) signQ.push({x, y, t, bg, line, col}); else signAt(x, y, t, bg, line, col); }
+function drawSigns() {
+  signQ = []; drawFirms(); drawDealsQ(); drawCC(); const Q = signQ; signQ = null;
+  const zf = Math.max(1, 1.05 / pxPerU()), hh = 17 * zf, done = [];
+  ctx.font = "700 11px Barlow Condensed, sans-serif";
+  for (const k in ZONES2) {   // zone names stay where they are: the signs keep away from them
+    const z = ZONES2[k], own = S[z.key]; ctx.font = "700 12px Barlow Condensed, sans-serif";
+    const t = k === "ind" ? (own ? Tx("INDUSTRIJA") : Tx`Industrija ${z.cost} $`) : own ? z.name.toUpperCase() : `${z.name} · ${z.cost} $`, tw = ctx.measureText(t).width + 8, [lx, ly] = zoneLabelAt(k, z.r, tw);
+    const q = proj(lx, ly), zz = Math.max(1, 1.1 / pxPerU()), w = (tw + 6) * zz; done.push({x0:q.x - w / 2, x1:q.x + w / 2, y0:q.y - 12 * zz, y1:q.y + 5 * zz}); }
+  ctx.font = "700 11px Barlow Condensed, sans-serif";
+  for (const g of Q) {
+    const q = proj(g.x, g.y - 10), w = (ctx.measureText(g.t).width + 14) * zf; let best = null;
+    for (const k of [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5]) { const y = q.y + k * hh, r = {x0:q.x - w / 2, x1:q.x + w / 2, y0:y - 12 * zf, y1:y + 5 * zf, y};
+      if (!done.some(o => r.x0 < o.x1 && r.x1 > o.x0 && r.y0 < o.y1 && r.y1 > o.y0)) { best = r; best.k = k; break; } }
+    if (!best) best = {x0:q.x - w / 2, x1:q.x + w / 2, y0:q.y - 12 * zf, y1:q.y + 5 * zf, y:q.y, k:0};
+    done.push(best);
+    const p = unproj(q.x, best.y);
+    if (best.k) { const a = proj(g.x, g.y); ctx.save(); ctx.strokeStyle = g.line; ctx.globalAlpha = .7; ctx.lineWidth = 1.2; ctx.beginPath(); const u = unproj(a.x, a.y), v = unproj(q.x, best.k < 0 ? best.y1 : best.y0); ctx.moveTo(u.x, u.y); ctx.lineTo(v.x, v.y); ctx.stroke(); ctx.restore(); }
+    signAt(p.x, p.y, g.t, g.bg, g.line, g.col);
+  }
+}
 function drawFirms() {
   for (const F of FIRMS) { const f = S.firm && S.firm[F.id]; if (!f || !f.n) continue;
     if (!S.firmHouse || S.firmHouse[F.id] == null) firmHost(F.id);   // businesses bought before the signs existed
     const h = houses[S.firmHouse[F.id]]; if (!h || !hOn(h)) continue;
-    signAt(h.cx, h.cy - 10, `${FIRM_ICO[F.id] || "🏪"} ${firmShort(F.id)} ${f.n}`, "rgba(6,18,34,.9)", "#6fc3ff", "#d6efff"); }
+    signAdd(h.cx, h.cy, `${FIRM_ICO[F.id] || "🏪"} ${firmShort(F.id)} ${f.n}`, "rgba(6,18,34,.9)", "#6fc3ff", "#d6efff"); }
   for (const R of RIVALS) { const st = S.rivals && S.rivals[R.id], id = S.rivalHouse && S.rivalHouse[R.id], h = id != null && houses[id];
     if (!h || !(S.rival && S.rival.id === R.id || st === "buy")) continue;
-    if (st === "buy") signAt(h.cx, h.cy - 10, `${R.ico} ${rivalName(R.id).toUpperCase()} · ${Tx("TVOJE")}`, "rgba(30,20,6,.9)", "#ffd84a", "#ffe9a8");
-    else signAt(h.cx, h.cy - 10, `${R.ico} ${rivalName(R.id).toUpperCase()} −30%`, "rgba(40,8,8,.9)", "#ff6b5a", "#ffd0c8"); }
+    if (st === "buy") signAdd(h.cx, h.cy, `${R.ico} ${rivalName(R.id).toUpperCase()} · ${Tx("TVOJE")}`, "rgba(30,20,6,.9)", "#ffd84a", "#ffe9a8");
+    else signAdd(h.cx, h.cy, `${R.ico} ${rivalName(R.id).toUpperCase()} −30%`, "rgba(40,8,8,.9)", "#ff6b5a", "#ffd0c8"); }
 }
 
 // ---------- My property: where everything you bought is on the map ----------
@@ -3490,13 +3517,16 @@ function mapBox() {   // the part of the map with buildings in it
   return x0 > x1 ? {x0:20, y0:20, x1:W - 20, y1:boundY() - 20} : {x0, y0, x1, y1};
 }
 function ccPos(id) {
-  const b = mapBox(), s = CC_SIDE[id] || "r", mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
-  return s === "r" ? {x:b.x1 + 6, y:my, a:"→"} : s === "l" ? {x:b.x0 - 6, y:my + 60, a:"←"} : s === "t" ? {x:mx, y:b.y0 - 6, a:"↑"} : {x:mx, y:b.y1 + 6, a:"↓"};
+  let b = mapBox();   // the real edge of the map: the whole invented quarter, or the border of this quarter
+  if (!MAP) b = {x0:0, y0:0, x1:W, y1:boundY()};
+  else if (MAP.border && MAP.border.length >= 6) { const xs = MAP.border.filter((v, i) => i % 2 === 0), ys = MAP.border.filter((v, i) => i % 2); b = {x0:Math.min(...xs), y0:Math.min(...ys), x1:Math.max(...xs), y1:Math.max(...ys)}; }
+  const s = CC_SIDE[id] || "r", mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+  return s === "r" ? {x:b.x1 - 75, y:my - 120, a:"→"} : s === "l" ? {x:b.x0 + 75, y:my + 120, a:"←"} : s === "t" ? {x:mx + 60, y:b.y0 + 18, a:"↑"} : {x:mx - 60, y:b.y1 - 4, a:"↓"};
 }
 function drawCC() {
   for (const C of CC) { const c = S.cc && S.cc[C.id]; if (!c) continue; const p = ccPos(C.id);
     const t = p.a === "←" ? `${p.a} 🏙️ ${ccName(C.id).toUpperCase()} ${c.lv}★` : `🏙️ ${ccName(C.id).toUpperCase()} ${c.lv}★ ${p.a}`;
-    signAt(p.x, p.y, t, "rgba(14,16,40,.92)", "#8f9cff", "#dfe3ff"); }
+    signAdd(p.x, p.y + 10, t, "rgba(14,16,40,.92)", "#8f9cff", "#dfe3ff"); }
 }
 let ping = null;   // a pulsing ring where "Pokaži" pointed
 function drawPing() {
@@ -3524,6 +3554,19 @@ function propUI() {
   setH(box, h); box.hidden = !h;
 }
 if ($("propBox")) $("propBox").addEventListener("click", e => { const b = e.target.closest(".prop-go"); if (!b) return; const p = propList()[+b.dataset.i]; if (p) showAt(p[1], p[2]); });
+
+// ---------- "This quarter is done, what next?": a button on the map once the quarter's goal is reached ----------
+// Invented quarter: all of it lit (goal 3) → Levels (next quarters, the new world, prestige). Quarters 2–4: 90% lit → Levels.
+// Real quarters (Borča, your town): solved → automate it in the Shop; automated → pick the next quarter.
+function nextQState() {
+  if (!S.started || tut) return null;
+  if (!MAP) return S.goal >= 3 ? [Tx("✓ Kvart je završen! Dalje: novi kvart ili prestiž ▸"), "lv"] : null;
+  if (IZM) return S.goal >= 1 ? [Tx("✓ Kvart je rešen! Dalje: sledeći kvart ili prestiž ▸"), "lv"] : null;
+  if (S.goal < 1) return null;
+  return S.auto ? [Tx("✓ Kvart radi sam. Izaberi sledeći kvart ▸"), "pick"] : [Tx("✓ Kvart je rešen! Automatizuj ga u Prodavnici ▸"), "shop"];
+}
+function nextQUI() { const b = $("btnNextQ"); if (!b) return; const st = nextQState(); b.hidden = !st; if (st) setH(b, st[0]); }
+if ($("btnNextQ")) $("btnNextQ").onclick = () => { const st = nextQState(); if (!st) return; SFX.click(); if (st[1] === "lv") goalsOpen("lv"); else if (st[1] === "pick") openPicker(); else setShop(true); };
 
 // ---------- Rival company: a competitor opens a shop in your quarter and sells cheaper lamps ----------
 // While he is here your businesses earn 30% less and residents pay 10% less. Two ways out:
@@ -3673,7 +3716,11 @@ function dealUI() {
     (done.length ? (D ? " " : "") + Tx`Otvoreno: ${done.map(d => d.ico + " " + dealName(d.id)).join(", ")} (+${Math.round(dealPct() * 100)}%).` : "");
   e.hidden = !e.textContent;
 }
-function drawDeals() {   // a lit sign on every building an investor opened
+function drawDealsQ() {   // a lit sign on every building an investor opened
+  if (!S.deals) return;
+  for (const D of DEALS) { const id = S.deals[D.id]; const h = id != null && houses[id]; if (h) signAdd(h.cx, h.cy, `${D.ico} ${dealName(D.id).toUpperCase()}`, "rgba(30,20,6,.9)", "#ffd84a", "#ffe9a8"); }
+}
+function drawDeals() {
   if (!S.deals) return;
   for (const D of DEALS) { const id = S.deals[D.id]; const h = id != null && houses[id]; if (!h) continue;
     const t = `${D.ico} ${dealName(D.id).toUpperCase()}`, x = h.cx, y = h.cy - 10; ctx.font = "700 11px Barlow Condensed, sans-serif"; ctx.textAlign = "center"; const tw = ctx.measureText(t).width + 10;
@@ -4335,7 +4382,7 @@ function render() {
   for (const k in ZONES2) { const z = ZONES2[k], r = z.r, own = S[z.key];   // zone names, above the houses and the badges, readable when zoomed out
     ctx.font = "700 12px Barlow Condensed, sans-serif"; ctx.textAlign = "center"; const t = k === "ind" ? (own ? Tx("INDUSTRIJA") : Tx`Industrija ${z.cost} $`) : own ? z.name.toUpperCase() : `${z.name} · ${z.cost} $`, tw = ctx.measureText(t).width + 8, [lx, ly] = zoneLabelAt(k, r, tw);
     uprightAt(ctx, lx, ly, () => { const zf = Math.max(1, 1.1 / pxPerU()); ctx.translate(lx, ly); ctx.scale(zf, zf); ctx.translate(-lx, -ly); ctx.fillStyle = "rgba(8,10,20,.78)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2 - 2, ly - 11, tw + 4, 15, 7.5); ctx.fill(); ctx.fillStyle = own ? "#e7dcc4" : "#f1c453"; ctx.fillText(t, lx, ly); }); }
-  drawFirms(); drawDeals(); drawCC(); drawPing();
+  drawSigns(); drawPing();
   if (!S.tips.thiefTag) for (const t of thieves) if (!t.gone && !t.sab) {   // only the very first thief gets a name tag (drawn with the badges, above the dark), so the player discovers him; later thieves sneak in the dark
     const lb = Tx`LOPOV · dodirni ga +${THIEF.reward} $`, h = 22 * Math.max(1.5, 22 / (20 * pxPerU())) + 6;
     ctx.font = "700 11px Barlow, sans-serif"; ctx.textAlign = "center"; const tw = ctx.measureText(lb).width + 12, ty = t.y + UPV.y * h, tx = t.x + UPV.x * h;
