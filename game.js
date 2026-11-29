@@ -3565,8 +3565,20 @@ function nextQState() {
   if (S.goal < 1) return null;
   return S.auto ? [Tx("✓ Kvart radi sam. Izaberi sledeći kvart ▸"), "pick"] : [Tx("✓ Kvart je rešen! Automatizuj ga u Prodavnici ▸"), "shop"];
 }
-function nextQUI() { const b = $("btnNextQ"); if (!b) return; const st = nextQState(); b.hidden = !st; if (st) setH(b, st[0]); }
-if ($("btnNextQ")) $("btnNextQ").onclick = () => { const st = nextQState(); if (!st) return; SFX.click(); if (st[1] === "lv") goalsOpen("lv"); else if (st[1] === "pick") openPicker(); else setShop(true); };
+// The first time the quarter is done a window asks: stay here or go on. Staying keeps the button on the map, so you can go on any time.
+let qDoneWas = false;
+function nextQUI() {
+  const b = $("btnNextQ"); if (!b) return; const st = nextQState(); b.hidden = !st; if (st) setH(b, st[0]);
+  const d = $("qDone");
+  if (st && d && d.hidden && !S.tips.qDone && !S.paused && ov.hidden && [$("dawn"), $("away"), $("deal"), $("genWarn")].every(e => !e || e.hidden)) {
+    d.querySelector(".gw-sub").textContent = st[1] === "shop" ? Tx("Možeš da nastaviš da igraš ovde koliko hoćeš, ili da ga automatizuješ i pređeš u sledeći kvart. Dugme dole levo na mapi ostaje, pa možeš da kreneš dalje kad god hoćeš.") : Tx("Možeš da nastaviš da igraš ovde koliko hoćeš (firme, investitori, ugovori), ili da kreneš dalje: novi kvart, Borča ili prestiž. Dugme dole levo na mapi ostaje, pa možeš da kreneš dalje kad god hoćeš.");
+    qDoneWas = S.paused; S.paused = true; setPauseLabel(); d.hidden = false; SFX.win();
+  }
+}
+function nextQGo() { const st = nextQState(); if (!st) return; SFX.click(); if (st[1] === "lv") goalsOpen("lv"); else if (st[1] === "pick") openPicker(); else setShop(true); }
+function qDoneClose(go) { const d = $("qDone"); d.hidden = true; S.tips.qDone = 1; S.paused = qDoneWas; setPauseLabel(); save(); if (go) nextQGo(); else msg(Tx("Igraš dalje ovde. Kad poželiš da ideš dalje, dodirni zeleno dugme dole levo na mapi.")); }
+if ($("btnNextQ")) $("btnNextQ").onclick = nextQGo;
+if ($("qDoneGo")) { $("qDoneGo").onclick = () => qDoneClose(true); $("qDoneStay").onclick = () => qDoneClose(false); }
 
 // ---------- Rival company: a competitor opens a shop in your quarter and sells cheaper lamps ----------
 // While he is here your businesses earn 30% less and residents pay 10% less. Two ways out:
