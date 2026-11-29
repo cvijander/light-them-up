@@ -23,6 +23,7 @@ const IZ_PAY = {ind:.8, tow:1.25}, IZ_GANG = {ind:1.35, tow:1}, IZ_THIEF = {ind:
 const FIXTURES = {
   ul: {id:"ul", key:"1", short:Tx("Ulična LED"), name:Tx("Ulična LED"), kind:"ulica", style:"moderna", tone:"hladno", r:120, cost:25, repair:15, armor:1.8, col:[200,225,255], css:"var(--pro)"},
   kl: {id:"kl", key:"2", short:Tx("Klasični"), name:Tx("Klasični stub"), kind:"ulica", style:"klasična", tone:"toplo", r:105, cost:25, repair:15, armor:1.3, col:[255,186,100], css:"var(--sodium)"},
+  re: {id:"re", key:"4", short:Tx("Retro"), name:Tx("Retro ulična"), kind:"ulica", style:"retro", tone:"toplo", r:112, cost:30, repair:16, armor:1.5, col:[255,214,150], css:"#e8b86a"},
   fe: {id:"fe", key:"3", short:Tx("Fenjer"), name:Tx("Fenjer"), kind:"park", style:"klasična", tone:"toplo", r:95, cost:20, repair:12, armor:1.0, col:[255,205,135], css:"var(--fen)"},
 };
 
@@ -160,7 +161,7 @@ const STAR_PERK = [Tx("Osnovni nivo"), Tx("Stanari plaćaju 5% više"), Tx("Tend
 const TARIFF = 1.4;   // expensive power night: +40%
 const wageOf = () => (vans.length - 1) * 20 + S.speedLv * 10 + mgrLvSum() * MGR_WAGE;   // paid every dawn
 
-const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
+const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, firmUp:{}, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
   order:0, scared:0, broken:0, flashCd:0, spawnT:10, used:0, inc:0, cover:0, coverT:0, goal:0, banner:null,
   night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
 const S = DEFAULTS();
@@ -319,7 +320,7 @@ function buildMap() {
 // real places from OpenStreetMap: lit the way they like, they pay a bonus every night
 const LM_REQ = {
   skola:{t:Tx("Škola"), need:Tx("LED čip ili Jaka sijalica"), ok:m => m.b.id === "led" || m.b.id === "ja"},
-  crkva:{t:Tx("Crkva"), need:Tx("klasično toplo svetlo"), ok:m => m.style === "klasična"},
+  crkva:{t:Tx("Crkva"), need:Tx("klasično toplo svetlo"), ok:m => m.style === "klasična" || m.style === "retro"},
   pijaca:{t:Tx("Pijaca"), need:Tx("Ulična LED"), ok:m => m.f.id === "ul"},
   biblioteka:{t:Tx("Biblioteka"), need:Tx("toplo svetlo"), ok:m => m.tone === "toplo"},
   vrtic:{t:Tx("Vrtić"), need:Tx("toplo svetlo"), ok:m => m.tone === "toplo"},
@@ -618,7 +619,7 @@ let NOSAVE = false;   // set when this town was just parked, so a reload cannot 
 function save() {
   if (!S.started || NOSAVE) return;
   try {
-    const keys = ["money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc"];
+    const keys = ["money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp"];
     const d = {v:3, at:Date.now(), zones, dyn:slots.slice(BASE_N).filter(s => s !== tmp).map(s => ({x:s.bx, y:s.by, rx:s.rx, ry:s.ry, axis:s.axis, sg:s.sg, side:s.side})), S:Object.fromEntries(keys.map(k => [k, S[k]])), vans:vans.length,
       lamps:slots.filter(s => s.lamp).map(s => ({id:s.id, x:s.x, y:s.y, m:s.lamp.m.id, life:s.lamp.life, hp:s.lamp.hp, state:s.lamp.state, order:s.lamp.order, sensor:!!s.lamp.sensor, glass:!!s.lamp.glass})),
       jobs:jobs.map(j => ({id:j.slot.id, type:j.type, m:j.m.id, wb:!!j.wb})), sat:houses.map(h => Math.round(h.sat * 100)), gr:houses.map(h => h.gr || 0)};
@@ -671,7 +672,7 @@ function load(d) {
     S.gang = Object.assign({presence:60, rage:0, gone:false, lv:1, back:0}, S.gang); S.led = Object.assign({pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0}, S.led); if (!BULBS[S.bulb]) S.bulb = "ob";
     zones = (d.zones || []).filter(z => z && isFinite(z.x)).map(z => ({...z}));
     (d.sat || []).forEach((v, i) => { if (houses[i]) houses[i].sat = (v || 0) / 100; }); (d.gr || []).forEach((v, i) => { if (houses[i]) houses[i].gr = Math.max(0, Math.min(GR_TOP, v | 0)); });
-    if (!S.inv || typeof S.inv !== "object") S.inv = {}; if (!S.firm || typeof S.firm !== "object") S.firm = {}; if (!S.deals || typeof S.deals !== "object") S.deals = {}; if (!S.cc || typeof S.cc !== "object") S.cc = {}; for (const a in S.mgr || {}) S.mgr[a] = Math.max(1, Math.min(MGR_MAX, +S.mgr[a] || 1));
+    if (!S.inv || typeof S.inv !== "object") S.inv = {}; if (!S.firm || typeof S.firm !== "object") S.firm = {}; if (!S.deals || typeof S.deals !== "object") S.deals = {}; if (!S.cc || typeof S.cc !== "object") S.cc = {}; if (!S.firmUp || typeof S.firmUp !== "object") S.firmUp = {}; for (const a in S.mgr || {}) S.mgr[a] = Math.max(1, Math.min(MGR_MAX, +S.mgr[a] || 1));
     S.dark = S.phase === "night" ? .78 : .12;
     drawBg(); coverKey = "";   // the map picture was drawn before the save was read: bought zones (Industrija, Šetalište) and the old quarter must show
     return true;
@@ -901,16 +902,21 @@ function litAt(x, y, k, on) {
   return false;
 }
 const byPark = s => { const d = 20; return [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].some(([dx, dy]) => MAP ? inParkMap(s.x + dx, s.y + dy) : s.x + dx > PARK[0] && s.x + dx < PARK[0] + PARK[2] && s.y + dy > PARK[1] && s.y + dy < PARK[1] + PARK[3]); };
+function houseNear(s) { let b = null, bd = 1e9; for (const h of houses) { const d = Math.hypot(h.cx - s.x, h.cy - s.y); if (d < bd) { bd = d; b = h; } } return b; }
 function moodOf(s, m) {
   if (s.zone === "park") return m.kind === "park" ? [1, Tx("U parku vole fenjere.")] : [-1, Tx("U parku stanari žele fenjer.")];
   if (s.zone === "dvoriste") return m.kind === "park" ? [1, Tx("Fenjer u dvorištu: stanari vole, a svetli bojom ulice.")] : [-1, Tx("U dvorište između zgrada ide fenjer.")];
   if (m.kind === "park" && byPark(s)) return [1, Tx("Fenjer uz park: stanari ga vole.")];   // a street spot at the park's edge looks like it is in the park
   const zk = zoneAt(s.x, s.y);
   if (zk === "ind") return m.style === "moderna" ? [1, Tx("Industrijska zona voli jaku, hladnu LED rasvetu.")] : m.kind === "park" ? [-1, Tx("Fenjer ne valja za fabrike.")] : [0, Tx("Fabrikama treba moderna LED rasveta.")];
-  if (zk === "cen") return m.style === "klasična" ? [1, Tx("Šetalište voli toplo, dekorativno svetlo.")] : [-1, Tx("Na šetalištu ne vole hladnu LED svetiljku.")];
-  if (s.district === "stari") return m.style === "klasična" ? [1, Tx("Stari kvart voli klasično, toplo svetlo.")] : [-1, Tx("Stari kvart ne voli modernu LED svetiljku.")];
-  if (MAP && s.district === "novi") return m.kind === "park" ? [-1, Tx("Fenjer je preslab za ulicu sa zgradama.")] : m.style === "moderna" ? [1, Tx("Zgrade vole modernu, hladnu LED rasvetu.")] : [0, Tx("Klasični stub je u redu, ali zgrade više vole LED.")];
-  return m.kind === "ulica" ? [1, Tx("Ulična lampa na ulici, stanari zadovoljni.")] : [0, Tx("Fenjer je lep, ali je ulici potrebna jača lampa.")];
+  if (zk === "cen") return m.style === "klasična" || m.style === "retro" ? [1, Tx("Šetalište voli toplo, dekorativno svetlo.")] : [-1, Tx("Na šetalištu ne vole hladnu LED svetiljku.")];
+  if (s.district === "stari") return m.style === "klasična" ? [1, Tx("Stari kvart voli klasično, toplo svetlo.")] : m.style === "retro" ? [0, Tx("Retro je lep, ali stari kvart najviše voli klasični stub.")] : [-1, Tx("Stari kvart ne voli modernu LED svetiljku.")];
+  if (MAP && s.district === "novi") { if (m.kind === "park") return [-1, Tx("Fenjer je preslab za ulicu sa zgradama.")];
+    const fam = houseNear(s) && houseNear(s).k !== 2;   // small family houses like retro; blocks of flats like LED
+    return m.style === "moderna" ? [1, Tx("Zgrade vole modernu, hladnu LED rasvetu.")] : m.style === "retro" ? (fam ? [1, Tx("Porodične kuće vole toplo retro svetlo.")] : [0, Tx("Retro je lep, ali soliteri više vole LED.")]) : [0, Tx("Klasični stub je u redu, ali zgrade više vole LED.")]; }
+  if (m.kind !== "ulica") return [0, Tx("Fenjer je lep, ali je ulici potrebna jača lampa.")];
+  if (s.y < 340) return m.style === "retro" ? [0, Tx("Gore su novije zgrade: više vole LED ili klasični stub nego retro.")] : [1, Tx("Ulična lampa na ulici, stanari zadovoljni.")];   // upper part: newer buildings
+  return m.style === "moderna" ? [0, Tx("Dole su porodične kuće: vole toplo retro ili klasično svetlo, a ne hladnu LED.")] : [1, m.style === "retro" ? Tx("Porodične kuće vole toplo retro svetlo.") : Tx("Ulična lampa na ulici, stanari zadovoljni.")];   // lower part: family houses
 }
 const lampCol = s => s.zone === "dvoriste" && s.lamp.m.kind === "park" && districtTone(s.district).tone === "hladno" ? [215, 232, 255] : s.lamp.m.col;   // a yard lantern glows in the colour of its street lamps
 function districtTone(d, extra) {   // extra: {slot, m} to test a placement
@@ -1318,6 +1324,7 @@ const LATER_ICO = {
 const ICONS = {
   ul: '<svg viewBox="0 0 24 24"><circle cx="16" cy="6.5" r="5.5" fill="currentColor" opacity=".18"/><path d="M6 23V5q0-2 2-2h9" fill="none" stroke="#c9d2e3" stroke-width="1.8" stroke-linecap="round"/><rect x="12" y="2" width="8" height="3" rx="1.2" fill="#c9d2e3"/><rect x="13" y="5" width="6" height="1.6" rx=".8" fill="currentColor"/><path d="M4 23h4" stroke="#c9d2e3" stroke-width="2" stroke-linecap="round"/></svg>',
   kl: '<svg viewBox="0 0 24 24"><circle cx="12" cy="7" r="6" fill="currentColor" opacity=".2"/><path d="M12 23V11" stroke="#c9d2e3" stroke-width="2" stroke-linecap="round"/><path d="M8.5 4h7l-1 6h-5z" fill="currentColor" stroke="#c9d2e3" stroke-width="1.2" stroke-linejoin="round"/><path d="M8 4l4-2.5L16 4" fill="none" stroke="#c9d2e3" stroke-width="1.4" stroke-linejoin="round"/><path d="M9 23h6M10 15h4" stroke="#c9d2e3" stroke-width="1.6" stroke-linecap="round"/></svg>',
+  re: '<svg viewBox="0 0 24 24"><circle cx="15" cy="10" r="5.5" fill="currentColor" opacity=".2"/><path d="M7 23V7q0-4 4-4t4 4" fill="none" stroke="#c9d2e3" stroke-width="1.8" stroke-linecap="round"/><path d="M11 9q4-4 8 0z" fill="#c9d2e3"/><circle cx="15" cy="10.3" r="2.2" fill="currentColor"/><path d="M5 23h4" stroke="#c9d2e3" stroke-width="2" stroke-linecap="round"/><circle cx="7" cy="15" r="1.2" fill="#c9d2e3"/></svg>',
   fe: '<svg viewBox="0 0 24 24"><circle cx="12" cy="10" r="6" fill="currentColor" opacity=".2"/><path d="M12 23v-7" stroke="#c9d2e3" stroke-width="2" stroke-linecap="round"/><path d="M12 3v2" stroke="#c9d2e3" stroke-width="1.6" stroke-linecap="round"/><rect x="8.5" y="6" width="7" height="9" rx="1.5" fill="currentColor" stroke="#c9d2e3" stroke-width="1.4"/><path d="M12 6v9M8.5 10.5h7" stroke="#c9d2e3" stroke-width=".9" opacity=".7"/><path d="M7 5.5h10" stroke="#c9d2e3" stroke-width="1.8" stroke-linecap="round"/><path d="M8 23h8" stroke="#7ed39a" stroke-width="2" stroke-linecap="round"/></svg>',
   led: '<svg viewBox="0 0 24 24" fill="none"><path d="M7 10a5 5 0 0 1 10 0v2H7v-2z" fill="rgba(52,211,153,0.28)" stroke="#34d399" stroke-width="1.8"/><rect x="8" y="12" width="8" height="5" rx="1" fill="#334155" stroke="#94a3b8" stroke-width="1.5"/><path d="M10 17v3M14 17v3" stroke="#94a3b8" stroke-width="2" stroke-linecap="round"/></svg>',
   st: '<svg viewBox="0 0 24 24" fill="none"><rect x="8.5" y="15" width="7" height="4" rx="1" fill="#334155" stroke="#94a3b8" stroke-width="1.6"/><path d="M10 19v2h4v-2" stroke="#94a3b8" stroke-width="1.6" stroke-linecap="round"/><path d="M9 14c0-1.5 6-1.5 6-3s-6-1.5-6-3 6-1.5 6-3c0-1-1.5-1.5-3-1.5s-3 .5-3 1.5" stroke="#38bdf8" stroke-width="1.8" stroke-linecap="round"/></svg>',
@@ -1827,6 +1834,7 @@ const ACH = [
   ["deal5", Tx("Grad investitora"), Tx("Otvori svih pet investitorskih zgrada u jednoj igri."), r => r.deals >= 5],
   ["cc1", Tx("Gradski ugovor"), Tx("Preuzmi prvi kvart koji ti grad ponudi."), r => r.cc >= 1],
   ["cc4", Tx("Gazda grada"), Tx("Preuzmi sva četiri ugovorna kvarta u jednoj igri."), r => r.cc >= 4],
+  ["firmUp5", Tx("Unapređivač"), Tx("Kupi 5 unapređenja firmi u jednoj igri."), r => r.firmUp >= 5],
   ["firm1", Tx("Biznismen"), Tx("Otvori prvu firmu."), r => r.firms >= 1],
   ["firm25", Tx("Duplo!"), Tx("Imaj 25 komada jedne firme."), r => r.firmN >= 25],
   ["firm100", Tx("Carstvo"), Tx("Imaj 100 komada jedne firme."), r => r.firmN >= 100],
@@ -1922,7 +1930,7 @@ function drawDeco(s) {   // decorations around the lamp head, drawn right after 
   if (C.flowers) { ctx.fillStyle = "#6b4a2f"; ctx.beginPath(); ctx.arc(-3.4, 5.2, 1.6, 0, Math.PI); ctx.fill(); [["#ff7eb6", -1.2], ["#ffd84a", 0], ["#b48cff", 1.2]].forEach(([c, o]) => { ctx.fillStyle = c; ctx.beginPath(); ctx.arc(-3.4 + o, 4.7, .8, 0, 6.28); ctx.fill(); }); }
   if (C.bow) { const bx = 3.4, by = 5; ctx.fillStyle = "#d62f3f"; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx - 1.8, by - 1.2); ctx.lineTo(bx - 1.8, by + 1.2); ctx.closePath(); ctx.moveTo(bx, by); ctx.lineTo(bx + 1.8, by - 1.2); ctx.lineTo(bx + 1.8, by + 1.2); ctx.closePath(); ctx.fill(); }
   if (C.flags) { ctx.strokeStyle = "#cfd6e6"; ctx.lineWidth = .4; ctx.beginPath(); ctx.moveTo(4.4, -1); ctx.lineTo(4.4, -6); ctx.stroke(); ctx.fillStyle = "#d62f3f"; ctx.beginPath(); ctx.moveTo(4.4, -6); ctx.lineTo(7.4, -5); ctx.lineTo(4.4, -4); ctx.closePath(); ctx.fill(); }
-  const top = fid === "fe" ? -6.6 : fid === "kl" ? -5 : -3.4;
+  const top = fid === "fe" ? -6.6 : fid === "kl" ? -5 : fid === "re" ? -4.6 : -3.4;
   if (C.crown && fid === "fe") { ctx.fillStyle = "#f1c453"; ctx.beginPath(); ctx.moveTo(-2, top); ctx.lineTo(-2, top - 2); ctx.lineTo(-1, top - 1); ctx.lineTo(0, top - 2.6); ctx.lineTo(1, top - 1); ctx.lineTo(2, top - 2); ctx.lineTo(2, top); ctx.closePath(); ctx.fill(); }
   if (C.star && fid !== "fe") { ctx.fillStyle = "#ffe27a"; if (night) { ctx.shadowColor = "#ffe27a"; ctx.shadowBlur = 4; } ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? .7 : 1.8; ctx.lineTo(Math.cos(a) * r, top - 1.6 + Math.sin(a) * r); } ctx.closePath(); ctx.fill(); ctx.shadowBlur = 0; }
   ctx.restore();
@@ -2216,7 +2224,7 @@ document.addEventListener("keydown", e => {
   if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;   // typing a town name must not pick lamps or pause
   if (e.key === "Escape" && document.body.classList.contains("shop-open")) { setShop(false); return; }   // Esc: first close the Shop, then cancel the placement, then drop the tool
   if (e.key === "Escape" && S.pending && !S.pending.lamp && !S.pending.job) { $("btnCancel").click(); return; }
-  const k = {"1":"ul", "2":"kl", "3":"fe", "5":"ref"}[e.key];
+  const k = {"1":"ul", "2":"kl", "3":"fe", "4":"re", "5":"ref"}[e.key];
   if (e.key === "4" && S.started && ov.hidden) startPatrol();
   else if (k) setTool(k); else if (e.key === "b" || e.key === "B") cycleBulb(); else if (e.key === "Escape") { setTool(null); S.addon = null; } else if (e.key === "h" || e.key === "H") { S.heat = !S.heat; }
   else if ((e.key === " " || e.key === "p" || e.key === "P") && S.started && ov.hidden) { e.preventDefault(); $("btnPause").click(); }
@@ -3340,13 +3348,25 @@ const FIRMS = [
   {id:"fab", cost:60000, g:1.1, inc:1800, t:72, mgr:200000},
   {id:"show", cost:600000, g:1.11, inc:13500, t:144, mgr:1500000},
 ];
-const FIRM_MS = [25, 50, 100, 200, 300, 400, 500];   // each milestone: that business earns ×2
+const FIRM_MS = [25, 50, 100, 200, 300, 400, 500];
+// Upgrades (like the cash upgrades in AdVenture Capitalist): each one makes one business earn ×3 for this game; the price climbs fast.
+const FIRM_UP_K = [40, 1500, 60000];   // price = the business's first-unit price × this
+const firmUpNames = id => ({bulbs:[Tx("Bolje police"), Tx("Prodaja preko interneta"), Tx("Lanac prodavnica")], svc:[Tx("Brži kombiji"), Tx("Noćna smena"), Tx("Ugovori sa opštinama")],
+  power:[Tx("Pametna brojila"), Tx("Novi dalekovod"), Tx("Berza struje")], fab:[Tx("Nova proizvodna traka"), Tx("Roboti"), Tx("Izvoz u svet")], show:[Tx("Laseri"), Tx("Dronovi"), Tx("Svetska turneja")]})[id];
+const firmUpN = id => Math.min(FIRM_UP_K.length, (S.firmUp && S.firmUp[id]) | 0);
+const firmUpCost = F => Math.round(F.cost * FIRM_UP_K[firmUpN(F.id)] / 10) * 10;
+function firmUpBuy(id) {
+  const F = FIRMS.find(F => F.id === id); if (!F || firmUpN(id) >= FIRM_UP_K.length || !firmS(id).n) return;
+  const c = firmUpCost(F), nm = firmUpNames(id)[firmUpN(id)]; if (S.money < c) { msg(Tx`Treba ti ${fmtK(c)} $.`, true); SFX.err(); return; }
+  S.money -= c; S.led.buy += c; S.firmUp[id] = firmUpN(id) + 1; SFX.win(); recSet(r => { r.firmUp = Math.max(r.firmUp || 0, Object.values(S.firmUp).reduce((a, v) => a + v, 0)); });
+  banner(Tx`Unapređenje: ${nm}`, Tx`${firmName(id)} od sada zarađuje ×3.`); save();
+}   // each milestone: that business earns ×2
 const firmName = id => ({bulbs:Tx("Prodavnica sijalica"), svc:Tx("Servis za druge kvartove"), power:Tx("Prodaja struje"), fab:Tx("Fabrika lampi"), show:Tx("Svetlosni šou")})[id];
 const firmS = id => { S.firm = S.firm || {}; return S.firm[id] || (S.firm[id] = {n:0, p:0, m:false}); };
 const firmMs = n => FIRM_MS.filter(v => n >= v).length;   // milestones reached
 const firmNextMs = n => FIRM_MS.find(v => n < v) || null;
 const firmK = () => PRES.mult * (.1 + .9 * Math.min(1, S.cover || 0));
-const firmPay = F => { const f = firmS(F.id); return F.inc * f.n * 2 ** firmMs(f.n) * firmK() * dealFirmK(F.id); };
+const firmPay = F => { const f = firmS(F.id); return F.inc * f.n * 2 ** firmMs(f.n) * firmK() * dealFirmK(F.id) * 3 ** firmUpN(F.id); };
 const firmOpen = i => i === 0 || firmS(FIRMS[i - 1].id).n > 0;
 let firmMode = 1;   // buy ×1, ×10 or as many as you can (0)
 function firmCost(F, k) { const n = firmS(F.id).n; return Math.ceil(F.cost * F.g ** n * (F.g ** k - 1) / (F.g - 1)); }
@@ -3395,9 +3415,10 @@ function firmUI() {
     const k = firmBuyN(F), c = firmCost(F, k), nx = firmNextMs(f.n), ready = f.n && !f.m && f.p >= 1;
     h += `<div class="firm${ready ? " ready" : ""}" data-f="${F.id}"><div class="firm-top"><b>${firmName(F.id)}</b><span class="firm-n">${f.n}</span></div>` +
       `<div class="firm-bar"><em data-p="${F.id}"></em><span>${f.n ? Tx`+${fmtK(Math.round(firmPay(F)))} $ za ${F.t} s` : Tx`+${fmtK(Math.round(F.inc * firmK()))} $ za ${F.t} s po komadu`}</span></div>` +
-      `<small>${nx ? Tx`Na ${nx} komada zarada ×2 (sad ×${2 ** firmMs(f.n)})` : Tx`Sva dupliranja su tu (×${2 ** firmMs(f.n)})`}${f.m ? " · " + Tx("menadžer radi") : ""}</small>` +
+      `<small>${nx ? Tx`Na ${nx} komada zarada ×2 (sad ×${2 ** firmMs(f.n)})` : Tx`Sva dupliranja su tu (×${2 ** firmMs(f.n)})`}${f.m ? " · " + Tx("menadžer radi") : ""}${firmUpN(F.id) ? " · " + Tx`unapređenja ×${3 ** firmUpN(F.id)}` : ""}</small>` +
       `<div class="firm-btns"><button type="button" class="firm-buy${S.money < c ? " cant" : ""}" data-f="${F.id}">${Tx`Kupi ×${k}`}<em>${fmtK(c)} $</em></button>` +
       (ready ? `<button type="button" class="firm-col" data-f="${F.id}">${Tx("Naplati")}</button>` : "") +
+      (f.n && firmUpN(F.id) < FIRM_UP_K.length ? `<button type="button" class="firm-upg${S.money < firmUpCost(F) ? " cant" : ""}" data-f="${F.id}">${firmUpNames(F.id)[firmUpN(F.id)]} ×3<em>${fmtK(firmUpCost(F))} $</em></button>` : "") +
       (f.n && !f.m ? `<button type="button" class="firm-mgr${S.money < F.mgr ? " cant" : ""}" data-f="${F.id}">${Tx("Menadžer")}<em>${fmtK(F.mgr)} $</em></button>` : "") + `</div></div>`;
   });
   setH(box, h);
@@ -3407,7 +3428,7 @@ function firmUI() {
 }
 if ($("firms")) $("firms").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return; const id = b.dataset.f;
-  if (b.classList.contains("firm-buy")) firmBuy(id); else if (b.classList.contains("firm-col")) firmCollect(id); else if (b.classList.contains("firm-mgr")) firmHire(id);
+  if (b.classList.contains("firm-buy")) firmBuy(id); else if (b.classList.contains("firm-col")) firmCollect(id); else if (b.classList.contains("firm-mgr")) firmHire(id); else if (b.classList.contains("firm-upg")) firmUpBuy(id);
   updateUI();
 });
 if ($("firmMode")) $("firmMode").onclick = () => { firmMode = firmMode === 1 ? 10 : firmMode === 10 ? 0 : 1; SFX.click(); updateUI(); };
@@ -3864,6 +3885,9 @@ function lampHead(s, col, lit) { uprightAt(ctx, s.x, s.y, () => { ctx.translate(
 function lampHead0(s, col, lit) {
   if (s.lamp.m.style === "moderna" && s.lamp.m.kind !== "park") {
     ctx.fillStyle = lit ? col : "#6b6f7a"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(s.x - 6, s.y - 2.5, 12, 5, 2) : ctx.rect(s.x - 6, s.y - 2.5, 12, 5); ctx.fill(); if (LOOK.cap) { ctx.fillStyle = LOOK.cap; ctx.fillRect(s.x - 6, s.y - 4.5, 12, 2); }
+  } else if (s.lamp.m.style === "retro") {   // a bell-shaped shade hanging from the swan neck
+    const x = s.x, y = s.y; ctx.fillStyle = lit ? col : "#6b6f7a"; ctx.beginPath(); ctx.arc(x, y + 1.2, lit ? 3.4 : 3, 0, 6.28); ctx.fill();
+    ctx.fillStyle = LOOK.cap || "#2f3a33"; ctx.beginPath(); ctx.moveTo(x - 5.2, y + 1); ctx.quadraticCurveTo(x - 4, y - 4.5, x, y - 4.5); ctx.quadraticCurveTo(x + 4, y - 4.5, x + 5.2, y + 1); ctx.closePath(); ctx.fill();
   } else if (s.lamp.m.style === "klasična" && s.lamp.m.kind !== "park") {
     ctx.fillStyle = lit ? col : "#6b6f7a"; ctx.beginPath(); ctx.arc(s.x, s.y, lit ? 4.5 : 4, 0, 6.28); ctx.fill();
     ctx.fillStyle = LOOK.cap || "#2a2d35"; ctx.beginPath(); ctx.moveTo(s.x - 6, s.y - 3); ctx.lineTo(s.x + 6, s.y - 3); ctx.lineTo(s.x, s.y - 7); ctx.closePath(); ctx.fill();
@@ -3954,6 +3978,7 @@ function render() {
     ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(pb.x, pb.y); ctx.lineTo(pb.x + SHV.x * ph * 1.3, pb.y + SHV.y * ph * 1.3); ctx.stroke();   // post shadow on the ground
     uprightAt(ctx, s.x, s.y, () => { ctx.translate(0, -ph); const x = s.x, y = s.y; ctx.lineCap = "round";
       if (fid === "ul") { ctx.strokeStyle = "#8a919e"; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(x - 5, y + ph); ctx.lineTo(x - 5, y - 1.5); ctx.quadraticCurveTo(x - 5, y - 3.5, x - 2.5, y - 3); ctx.stroke(); ctx.fillStyle = "#6b7280"; ctx.fillRect(x - 6.5, y + ph - 1.5, 3, 1.5); }   // pole and arm
+      else if (fid === "re") { ctx.strokeStyle = "#2f3a33"; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x - 4, y + ph); ctx.lineTo(x - 4, y - 2); ctx.bezierCurveTo(x - 4, y - 6.5, x, y - 6.5, x, y - 3); ctx.stroke(); ctx.fillStyle = "#2f3a33"; ctx.fillRect(x - 5.8, y + ph - 2, 3.6, 2); ctx.beginPath(); ctx.arc(x - 4, y + ph * .5, 1.3, 0, 6.28); ctx.fill(); }   // dark green swan-neck post
       else if (fid === "kl") { ctx.strokeStyle = "#46574f"; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(x, y + ph); ctx.lineTo(x, y + 2); ctx.stroke(); ctx.fillStyle = "#46574f"; ctx.fillRect(x - 2, y + ph - 2, 4, 2); ctx.fillRect(x - 1.8, y + ph * .45, 3.6, 1.2); }   // dark pole with a base and a ring
       else { ctx.fillStyle = "#24282f"; ctx.fillRect(x - 1.3, y + 2, 2.6, ph - 2); ctx.fillRect(x - 2.6, y + ph - 1.8, 5.2, 1.8); ctx.fillRect(x - 2, y + 3, 4, 1); }   // short thick lantern post on a plinth
       ctx.lineCap = "butt"; });
