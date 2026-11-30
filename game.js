@@ -271,7 +271,8 @@ function buildMap() {
   const roofs = ["#5a3b33", "#4b4f5c", "#5d4a36", "#3f4a45", "#6a4a3f", "#4a3e52"], flats = ["#6c6487", "#5f6b80", "#6e5f78"];
   let wsum = 0;
   for (const b of BLD) {
-    if (b.k < 1 || b.cx < 8 || b.cx > W - 8 || b.cy < 8 || b.cy > H - 8 || b.A < 150) continue;
+    if (b.k < 1 || b.A < 150) continue;
+    if (b.cx < 8 || b.cx > W - 8 || b.cy < 8 || b.cy > H - 8) { const r = Math.abs(Math.round(b.cx * 7 + b.cy * 13)); b.roof = b.k === 2 ? flats[r % flats.length] : roofs[r % roofs.length]; continue; }   // just outside the quarter: real colour and height, but not a game house
     const wt = cl2(b.A / 1400, .5, 3); wsum += wt;
     b.house = houses.length;
     houses.push({id:houses.length, k:b.k, x:b.x0, y:b.y0, w:b.x1 - b.x0, h:b.y1 - b.y0, cx:b.cx, cy:b.cy, poly:b.f, wt, plot:false, roof:b.k === 2 ? flats[srand() * flats.length | 0] : roofs[srand() * roofs.length | 0], lit:0, glow:0, sat:0,
@@ -444,11 +445,11 @@ function drawBgMap(c) {
   c.strokeStyle = "#6b6448"; c.lineWidth = 1.5; c.setLineDash([10, 12]); for (const [cl, , ids] of MAP.roads) if (cl >= 2) line(ids);
   c.setLineDash([3, 4]); c.strokeStyle = "rgba(210,200,170,.3)"; c.lineWidth = 2; for (const f of MAP.foot) { c.beginPath(); c.moveTo(f[0], f[1]); for (let i = 2; i < f.length; i += 2) c.lineTo(f[i], f[i + 1]); c.stroke(); }
   c.setLineDash([12, 8]); c.strokeStyle = "rgba(241,196,83,.35)"; c.lineWidth = 2.5; (MAP.border && MAP.border.length > 4 ? polyPath(c, MAP.border) : c.beginPath()); c.stroke(); c.setLineDash([]);
-  const bz = b => { const h = b.house != null ? houses[b.house] : null; return h ? BZ(h) : 5 * (ISO ? 1.5 : 1); };
+  const bz = b => { const h = b.house != null ? houses[b.house] : null; if (h) return BZ(h); if (b.k < 1 || b.A < 150) return 5 * (ISO ? 1.5 : 1); return BZ({id:Math.round(b.cx + b.cy), k:b.k, poly:b.f, w:b.x1 - b.x0, h:b.y1 - b.y0}); };   // sheds stay low; real buildings just outside the quarter keep their real height
   c.fillStyle = "rgba(0,0,0,.35)"; for (const b of BLD) { const z = bz(b); for (let k = 0; k <= 1; k += .5) { c.save(); c.translate(SHV.x * z * k, SHV.y * z * k); polyPath(c, b.f); c.fill(); c.restore(); } }   // ground shadows
   for (const b of ISO ? BLD.slice().sort((a, b2) => proj(a.x1, a.y1).y - proj(b2.x1, b2.y1).y) : BLD) {
     const h = b.house != null ? houses[b.house] : null, fac = h && (S.zInd && inRect(h.cx, h.cy, ZONES2.ind.r) || MAP.style === "ind" && h.k === 1 && h.w * h.h > 3000);   // warehouses get the ribbed factory roof
-    const z = bz(b), rc = fac ? "#5b6068" : h ? h.roof : "#3c4049";
+    const z = bz(b), rc = fac ? "#5b6068" : h ? h.roof : b.roof || "#3c4049";
     for (let k = 0, ks = Math.max(.4, 1.5 / VZ); k < z; k += ks) { c.fillStyle = shade(rc, k < z * .5 ? .5 : .62); c.save(); c.translate(UPV.x * k, UPV.y * k); polyPath(c, b.f); c.fill(); c.restore(); }   // walls: the outline stacked up
     c.save(); c.translate(UPV.x * z, UPV.y * z); c.fillStyle = rc; polyPath(c, b.f); c.fill();
     polyPath(c, b.f); c.clip(); c.fillStyle = "rgba(255,255,255,.06)"; c.fillRect(b.x0, b.y0, (b.x1 - b.x0) / 2, b.y1 - b.y0);
