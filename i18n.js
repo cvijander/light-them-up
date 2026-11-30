@@ -229,6 +229,11 @@ function trS(x) {
   const m = x.match(/^(\s*)([\s\S]*?)(\s*)$/), t = I18N[LANG][m[2]] ?? I18V[LANG][m[2]];
   return t == null ? x : m[1] + t + m[3];
 }
+// Industry zone: LED everywhere in it and in the streets around it
+Object.assign(I18N.en, {"Fenjer je lep, ali u industrijskoj zoni svuda vole LED.": "A lantern is nice, but the industrial zone wants LED everywhere.", "Blizu fabrika: stanari su navikli na jako LED svetlo.": "Near the factories: residents are used to strong LED light.", "Fabrike plaćaju +60%, vole LED, i ulice oko njih": "Factories pay +60%, like LED, and so do the streets around them"});
+Object.assign(I18N.de, {"Fenjer je lep, ali u industrijskoj zoni svuda vole LED.": "Eine Laterne ist schön, aber im Industriegebiet will man überall LED.", "Blizu fabrika: stanari su navikli na jako LED svetlo.": "Nahe den Fabriken: Die Bewohner sind starkes LED-Licht gewohnt.", "Fabrike plaćaju +60%, vole LED, i ulice oko njih": "Fabriken zahlen +60 %, mögen LED, die Straßen drumherum auch"});
+Object.assign(I18N.es, {"Fenjer je lep, ali u industrijskoj zoni svuda vole LED.": "El farol es bonito, pero en la zona industrial quieren LED en todas partes.", "Blizu fabrika: stanari su navikli na jako LED svetlo.": "Cerca de las fábricas: los vecinos están acostumbrados a la luz LED fuerte.", "Fabrike plaćaju +60%, vole LED, i ulice oko njih": "Las fábricas pagan +60 %, les gusta el LED, y a las calles de alrededor también"});
+Object.assign(I18N.el, {"Fenjer je lep, ali u industrijskoj zoni svuda vole LED.": "Το φανάρι είναι ωραίο, αλλά στη βιομηχανική ζώνη θέλουν παντού LED.", "Blizu fabrika: stanari su navikli na jako LED svetlo.": "Κοντά στα εργοστάσια: οι κάτοικοι έχουν συνηθίσει το δυνατό φως LED.", "Fabrike plaćaju +60%, vole LED, i ulice oko njih": "Τα εργοστάσια πληρώνουν +60%, τους αρέσει το LED, και στους γύρω δρόμους επίσης"});
 function Tx(x, ...v) {
   if (!Array.isArray(x)) return trS(x);
   if (LANG !== "sr") {

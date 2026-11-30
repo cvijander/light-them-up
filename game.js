@@ -904,12 +904,21 @@ function litAt(x, y, k, on) {
 }
 const byPark = s => { const d = 20; return [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].some(([dx, dy]) => MAP ? inParkMap(s.x + dx, s.y + dy) : s.x + dx > PARK[0] && s.x + dx < PARK[0] + PARK[2] && s.y + dy > PARK[1] && s.y + dy < PARK[1] + PARK[3]); };
 function houseNear(s) { let b = null, bd = 1e9; for (const h of houses) { const d = Math.hypot(h.cx - s.x, h.cy - s.y); if (d < bd) { bd = d; b = h; } } return b; }
+// Around the industry zone (a ring this wide outside it) residents are used to strong factory light: LED is fine there too,
+// so the zone edge is not a line where every other lamp must be a different style.
+const IND_RING = MAP ? 90 : 0;   // real maps only: the main invented quarter keeps its sharp factory block
+const nearInd = s => { if (!S.zInd || !IND_RING) return false; const r = ZONES2.ind.r; return inRect(s.x, s.y, [r[0] - IND_RING, r[1] - IND_RING, r[2] + 2 * IND_RING, r[3] + 2 * IND_RING]); };
 function moodOf(s, m) {
+  const zk = zoneAt(s.x, s.y);
+  if (zk === "ind") {   // the whole zone, its yards and green corners too, likes one thing: strong cold LED
+    if (m.style === "moderna") return [1, Tx("Industrijska zona voli jaku, hladnu LED rasvetu.")];
+    if (m.kind === "park") return s.zone === "ulica" ? [-1, Tx("Fenjer ne valja za fabrike.")] : [0, Tx("Fenjer je lep, ali u industrijskoj zoni svuda vole LED.")];
+    return [0, Tx("Fabrikama treba moderna LED rasveta.")];
+  }
+  if (!zk && m.style === "moderna" && nearInd(s)) return [1, Tx("Blizu fabrika: stanari su navikli na jako LED svetlo.")];
   if (s.zone === "park") return m.kind === "park" ? [1, Tx("U parku vole fenjere.")] : [-1, Tx("U parku stanari žele fenjer.")];
   if (s.zone === "dvoriste") return m.kind === "park" ? [1, Tx("Fenjer u dvorištu: stanari vole, a svetli bojom ulice.")] : [-1, Tx("U dvorište između zgrada ide fenjer.")];
   if (m.kind === "park" && byPark(s)) return [1, Tx("Fenjer uz park: stanari ga vole.")];   // a street spot at the park's edge looks like it is in the park
-  const zk = zoneAt(s.x, s.y);
-  if (zk === "ind") return m.style === "moderna" ? [1, Tx("Industrijska zona voli jaku, hladnu LED rasvetu.")] : m.kind === "park" ? [-1, Tx("Fenjer ne valja za fabrike.")] : [0, Tx("Fabrikama treba moderna LED rasveta.")];
   if (zk === "cen") return m.style === "klasična" || m.style === "retro" ? [1, Tx("Šetalište voli toplo, dekorativno svetlo.")] : [-1, Tx("Na šetalištu ne vole hladnu LED svetiljku.")];
   if (s.district === "stari") return m.style === "klasična" ? [1, Tx("Stari kvart voli klasično, toplo svetlo.")] : m.style === "retro" ? [0, Tx("Retro je lep, ali stari kvart najviše voli klasični stub.")] : [-1, Tx("Stari kvart ne voli modernu LED svetiljku.")];
   if (MAP && s.district === "novi") { if (m.kind === "park") return [-1, Tx("Fenjer je preslab za ulicu sa zgradama.")];
@@ -922,7 +931,7 @@ function moodOf(s, m) {
 const lampCol = s => s.zone === "dvoriste" && s.lamp.m.kind === "park" && districtTone(s.district).tone === "hladno" ? [215, 232, 255] : s.lamp.m.col;   // a yard lantern glows in the colour of its street lamps
 function districtTone(d, extra) {   // extra: {slot, m} to test a placement
   const tones = new Set();
-  for (const s of slots) if (s.district === d && avail(s) && !zoneAt(s.x, s.y) && s.zone !== "dvoriste") {   // yard lanterns take the street colour   // bought zones (industry, promenade) have their own taste and do not break the same-colour bonus
+  for (const s of slots) if (s.district === d && avail(s) && !zoneAt(s.x, s.y) && !nearInd(s) && s.zone !== "dvoriste") {   // yard lanterns take the street colour   // bought zones (industry, promenade) and the ring around industry have their own taste and do not break the same-colour bonus
     const m = extra && extra.slot === s ? extra.m : s.lamp && s.lamp.m; if (m) tones.add(m.tone); }
   return {tones, bonus:tones.size === 1 ? 1.25 : 1, tone:tones.size === 1 ? [...tones][0] : null};
 }
@@ -2314,7 +2323,7 @@ function updateUI() {
   if (subsidy() !== lastSub) { lastSub = subsidy(); BULBS.led.cost = lastSub ? 27 : 32; refreshTools(); if (lastSub) S.tips.rep75 = 1; }
   setUp($("upCrane"), Tx("Dizalica (korpa)"), S.crane ? Tx("Ulični stubovi se montiraju duplo brže") : Tx("Duplo brža montaža uličnih stubova"), S.crane ? null : CRANE_COST);
   setUp($("upArmor"), Tx("Oklopni kombi"), S.armor ? Tx("Majstori rade i pod kamenicama") : Tx("Obični majstori čekaju kad su huligani blizu"), S.armor ? null : ARMOR_COST);
-  setUp($("upInd"), Tx("Industrijska zona"), S.zInd ? Tx("Fabrike plaćaju +60%, vole LED") : Tx("Fabrike plaćaju +60%, traže jaku LED rasvetu"), S.zInd ? null : ZONES2.ind.cost);
+  setUp($("upInd"), Tx("Industrijska zona"), S.zInd ? (IND_RING ? Tx("Fabrike plaćaju +60%, vole LED, i ulice oko njih") : Tx("Fabrike plaćaju +60%, vole LED")) : Tx("Fabrike plaćaju +60%, traže jaku LED rasvetu"), S.zInd ? null : ZONES2.ind.cost);
   setUp($("upCen"), Tx("Centar · Šetalište"), S.zCen ? Tx("+40% prihoda, vole toplo svetlo") : Tx("+40% prihoda, traži fenjere i klasične stubove"), S.zCen ? null : ZONES2.cen.cost);
   for (const id of ["upCrane", "upArmor", "upInd", "upCen"]) if ($(id).disabled) $(id).querySelector("span:last-child").textContent = Tx("Kupljeno");
   setUp($("upHeat"), Tx("Toplotna mapa zadovoljstva"), Tx("Kuće obojene po zadovoljstvu: zeleno srećni, crveno nezadovoljni (taster H)"), null);
