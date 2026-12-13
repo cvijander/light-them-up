@@ -28,6 +28,10 @@ const FIXTURES = {
   fe: {id:"fe", key:"3", short:Tx("Fenjer"), name:Tx("Fenjer"), kind:"park", style:"klasična", tone:"toplo", r:95, cost:20, repair:12, armor:1.0, col:[255,205,135], css:"var(--fen)"},
 };
 
+// A town the player downloaded (not Borča, not the invented quarters): fewer lamps that shine further and cost a bit more, so a big real map stays clear on a phone
+const TOWN = !!MAP && MAP.part === "my", TOWN_GAP = 200;
+if (TOWN) for (const F of Object.values(FIXTURES)) { F.r = Math.round(F.r * 1.5); F.cost = Math.round(F.cost * 1.4); F.repair = Math.round(F.repair * 1.3); }
+
 const SFX = (() => {
   let ctx = null;
   let muted = false; try { muted = localStorage.getItem("lightThemUp.sound") === "off"; } catch (e) {}
@@ -191,9 +195,10 @@ const DIST0 = MAP && MAP.dist ? MAP.dist : MAP ? (() => { let a = 0, b = 0; for 
 const qStyle = q => { let a = 0, b = 0; for (const [k] of q.bldg) { if (k === 1) a++; if (k === 2) b++; } return b / Math.max(1, a + b) > .2 ? "novi" : "stari"; };
 const LMK = [];
 const STW = [16, 34, 38, 44];   // drawn street width per road class (service, residential, tertiary, secondary)
-const MN = [], MSEG = [], MADJ = [], MOK = [], PARKS = [], COVER_PTS = [], XS = [], BLD = [];
+const MN = [], MSEG = [], MADJ = [], MADJV = [], MOK = [], PARKS = [], COVER_PTS = [], XS = [], BLD = [];
 const GENP = {x:6, y:100}, DEPR = {x:548, y:104}, GOFF = {x:0, y:0}, GANG_Y = [70, 610, 215];
 let HOUSE_K = 1;
+const VIS_M = 14;   // how far past the edge of the quarter a van may drive (it stays visible)
 const AUTO_COST = 250, META_KEY = "lightThemUp.borca.meta";
 const cl2 = (v, a, b) => Math.max(a, Math.min(b, v));
 const ptIn = (x, y, f) => { let c = false; for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) { const xi = f[i], yi = f[i + 1], xj = f[j], yj = f[j + 1]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) c = !c; } return c; };
@@ -212,22 +217,23 @@ function inBld(x, y, pad = 0) { for (const b of BLD) if (x > b.x0 - pad && x < b
 const inParkMap = (x, y) => PARKS.some(p => x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1 && ptIn(x, y, p.f));
 function mproj(p) {   // nearest drivable street point: only streets the depot can reach (a lane next to it is better than a long drive)
   let b = null, bs = Infinity; for (let i = 0; i < MSEG.length; i++) { const g = MSEG[i]; if (!g.ok) continue; const o = segD(p.x, p.y, g), sc = o.d + (g.cl < 1 ? 12 : 0); if (sc < bs) { bs = sc; b = Object.assign(o, {g, i}); } } return b; }
-function mdij(src) {   // src: [[node, cost]], returns {dist, prev}
+function mdij(src, adj = MADJ) {   // src: [[node, cost]], returns {dist, prev}; adj MADJV = only what the vans may drive
   const n = MN.length, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
   for (const [v, c] of src) if (c < dist[v]) dist[v] = c;
   for (;;) { let u = -1, bd = Infinity; for (let i = 0; i < n; i++) if (!done[i] && dist[i] < bd) { bd = dist[i]; u = i; } if (u < 0) break; done[u] = 1;
-    for (const [v, l] of MADJ[u]) if (bd + l < dist[v]) { dist[v] = bd + l; prev[v] = u; } }
+    for (const [v, l] of adj[u]) if (bd + l < dist[v]) { dist[v] = bd + l; prev[v] = u; } }
   return {dist, prev};
 }
 const mchain = (prev, v) => { const out = []; for (let u = v; u >= 0; u = prev[u]) out.push(u); return out.reverse(); };
 function mpath(a, b) { const {dist, prev} = mdij([[a, 0]]); return isFinite(dist[b]) ? mchain(prev, b) : null; }
 function mroute(P, Q) {   // shortest way along real streets, as a list of points ending at Q
   const a = mproj(P), b = mproj(Q); if (!a || !b) return [{x:Q.x, y:Q.y}];
-  if (a.i === b.i) return [{x:a.x, y:a.y}, {x:b.x, y:b.y}, {x:Q.x, y:Q.y}];
-  const {dist, prev} = mdij([[a.g.a, a.t], [a.g.b, a.g.len - a.t]]);
-  const ea = dist[b.g.a] + b.t, eb = dist[b.g.b] + b.g.len - b.t; if (!isFinite(Math.min(ea, eb))) return [{x:Q.x, y:Q.y}];
+  const end = Math.hypot(b.x - Q.x, b.y - Q.y) < 40 ? [{x:Q.x, y:Q.y}] : [];   // a far target (a lamp from an old save on a cut-off street): stop on the nearest street, never drive over grass
+  if (a.i === b.i) return [{x:a.x, y:a.y}, {x:b.x, y:b.y}, ...end];
+  const {dist, prev} = mdij([[a.g.a, a.t], [a.g.b, a.g.len - a.t]], MADJV);
+  const ea = dist[b.g.a] + b.t, eb = dist[b.g.b] + b.g.len - b.t; if (!isFinite(Math.min(ea, eb))) return [{x:a.x, y:a.y}, ...end];
   const nodes = mchain(prev, ea <= eb ? b.g.a : b.g.b);
-  return [{x:a.x, y:a.y}, ...nodes.map(i => ({x:MN[i].x, y:MN[i].y})), {x:b.x, y:b.y}, {x:Q.x, y:Q.y}];
+  return [{x:a.x, y:a.y}, ...nodes.map(i => ({x:MN[i].x, y:MN[i].y})), {x:b.x, y:b.y}, ...end];
 }
 function movePath(o, st) {   // cars and pedestrians: follow points, keep to their lane or sidewalk
   while (st > 0 && o.i < o.path.length) { const q = o.path[o.i], dx = q.x - o.bx, dy = q.y - o.by, d = Math.hypot(dx, dy); if (d > .01) o.ang = Math.atan2(dy, dx); if (d <= st) { o.bx = q.x; o.by = q.y; o.i++; st -= d; } else { o.bx += dx / d * st; o.by += dy / d * st; st = 0; } }
@@ -255,25 +261,33 @@ function qAvail(id, m) {   // every part has its own first quarter; after that, 
 }
 function buildMap() {
   const N = MAP.nodes;
-  for (let i = 0; i < N.length; i += 2) { MN.push({x:N[i], y:N[i + 1]}); MADJ.push([]); }
+  for (let i = 0; i < N.length; i += 2) { MN.push({x:N[i], y:N[i + 1]}); MADJ.push([]); MADJV.push([]); }
   for (const [cl, name, ids] of MAP.roads) for (let k = 1; k < ids.length; k++) {
     const a = ids[k - 1], b = ids[k], A = MN[a], B = MN[b], len = Math.hypot(B.x - A.x, B.y - A.y); if (len < .5) continue;
     MSEG.push({a, b, ax:A.x, ay:A.y, bx:B.x, by:B.y, len, ux:(B.x - A.x) / len, uy:(B.y - A.y) / len, cl, name, w:STW[cl]});
     const c = cl >= 1 ? len : len * 3; MADJ[a].push([b, c]); MADJ[b].push([a, c]);   // service lanes link streets too (a real town is often cut up without them), but cost more, so cars keep to the streets
+    const vis = P => P.x > -VIS_M && P.x < W + VIS_M && P.y > -VIS_M && P.y < H + VIS_M;
+    if (vis(A) && vis(B)) { MADJV[a].push([b, c]); MADJV[b].push([a, c]); }   // vans and the patrol stay on the screen: they never take a way round outside the quarter
   }
   // In a real town the downloaded piece can fall apart: a street cut by the map edge, a lane missing in OpenStreetMap.
-  // Vans may only use the biggest connected network (the one with the most street inside the quarter), else route() has no way and they drive straight over grass and houses.
-  { const comp = new Int32Array(MN.length).fill(-1), score = []; let nc = 0;
-    for (let s0 = 0; s0 < MN.length; s0++) { if (comp[s0] >= 0 || !MADJ[s0].length) continue; const st = [s0]; comp[s0] = nc; while (st.length) { const u = st.pop(); for (const [v] of MADJ[u]) if (comp[v] < 0) { comp[v] = nc; st.push(v); } } score.push(0); nc++; }
+  // Vans may only use the biggest connected network on the screen (the one with the most street inside the quarter), else route() has no way and they drive straight over grass and houses.
+  for (let pass = 0; pass < 2; pass++) { const comp = new Int32Array(MN.length).fill(-1), score = []; let nc = 0;
+    for (let s0 = 0; s0 < MN.length; s0++) { if (comp[s0] >= 0 || !MADJV[s0].length) continue; const st = [s0]; comp[s0] = nc; while (st.length) { const u = st.pop(); for (const [v] of MADJV[u]) if (comp[v] < 0) { comp[v] = nc; st.push(v); } } score.push(0); nc++; }
     for (const g of MSEG) { const mx = (g.ax + g.bx) / 2, my = (g.ay + g.by) / 2; if (g.cl >= 1 && mx > 0 && mx < W && my > 0 && my < H) score[comp[g.a]] += g.len; }
-    const main = score.indexOf(Math.max(...score));
+    let main = score.indexOf(Math.max(...score)), dc = -1, dd = 1e9;   // the network at the depot wins unless it is tiny: the vans start there
+    for (const g of MSEG) { if (comp[g.a] < 0 || !MADJV[g.a].some(([v]) => v === g.b)) continue; const o = segD(MAP.depot[0] + MAP.depot[2] / 2, MAP.depot[1] + MAP.depot[3] / 2, g); if (o.d < dd) { dd = o.d; dc = comp[g.a]; } }
+    if (dc >= 0 && dd < 110 && score[dc] >= score[main] * .3) main = dc;
+    let dm = 1e9; for (const g of MSEG) if (comp[g.a] === main && MADJV[g.a].some(([v]) => v === g.b)) dm = Math.min(dm, segD(MAP.depot[0] + MAP.depot[2] / 2, MAP.depot[1] + MAP.depot[3] / 2, g).d);
+    if (!pass && dm > 110) { for (let i = 0; i < MN.length; i++) MADJV[i] = MADJ[i].slice(); continue; }   // the depot's street joins the rest only outside the screen: then the vans may drive round outside too (better than over grass)
     for (let i = 0; i < MN.length; i++) MOK[i] = comp[i] === main && main >= 0;
-    for (const g of MSEG) g.ok = MOK[g.a]; }
+    for (const g of MSEG) g.ok = MOK[g.a] && MADJV[g.a].some(([v]) => v === g.b); break; }
   const box = f => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, A = 0, cx = 0, cy = 0; for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) { x0 = Math.min(x0, f[i]); y0 = Math.min(y0, f[i + 1]); x1 = Math.max(x1, f[i]); y1 = Math.max(y1, f[i + 1]); A += f[j] * f[i + 1] - f[i] * f[j + 1]; cx += f[i]; cy += f[i + 1]; } return {x0, y0, x1, y1, A:Math.abs(A) / 2, cx:cx / (f.length / 2), cy:cy / (f.length / 2)}; };
   for (const [t, f] of MAP.green) { const b = box(f); if (!t && b.A > 5000) PARKS.push({f, ...b}); }
   for (const [k, f] of MAP.bldg) BLD.push({k, f, ...box(f)});
   GENP.x = MAP.gen[0]; GENP.y = MAP.gen[1]; GOFF.x = GENP.x - 6; GOFF.y = GENP.y - 100; DEPR.x = MAP.depot[0]; DEPR.y = MAP.depot[1];
   DEPOT.x = MAP.depotPt[0]; DEPOT.y = MAP.depotPt[1];
+  { const c = {x:DEPR.x + MAP.depot[2] / 2, y:DEPR.y + MAP.depot[3] / 2}, g = mproj(DEPOT), n = mproj(c);   // the gate must be on the vans' network and on the screen, else they leave the quarter or cross grass to reach it
+    if (n && n.d < 110 && (!g || g.d > 2 || DEPOT.x < 0 || DEPOT.x > W || DEPOT.y < 0 || DEPOT.y > H)) { DEPOT.x = n.x; DEPOT.y = n.y; } }
   MAP.spots.forEach((p, i) => { if (p && SPOTS[i]) { SPOTS[i].x = p[0]; SPOTS[i].y = p[1]; } });
   CARS.length = 0; for (const [x, y, ang, col] of MAP.cars) CARS.push({x, y, v:0, ang, col}); CARS.curbed = false;
   // houses: real buildings inside the quarter, apartment blocks count more
@@ -291,14 +305,19 @@ function buildMap() {
   // suggested lamp spots along the streets, on alternating sides
   const base = [];
   MSEG.forEach((g, i) => {
-    if (g.cl < 1 || g.len < 50 || !g.ok) return;
+    if (g.cl < 1 || g.len < 50) return;
     for (let t = 45, sd = i % 2 ? 1 : -1; t < g.len - 25; t += 125, sd = -sd) {
       const off = g.w / 2 + 9, p = segPt(g, t, off * sd);
       if (p.x < 16 || p.x > W - 16 || p.y < 16 || p.y > H - 16 || onRoad(p.x, p.y, 4) || inBld(p.x, p.y, 3) || base.some(o => Math.hypot(o.x - p.x, o.y - p.y) < 85)) continue;
       const r = segPt(g, t, 0); base.push(p);
-      slots.push({id:slots.length, x:p.x, y:p.y, rx:r.x, ry:r.y, bx:p.x, by:p.y, axis:"s", sg:i, side:sd, plot:false, zone:"ulica", district:DIST0, lamp:null, job:null});
+      slots.push({id:slots.length, x:p.x, y:p.y, rx:r.x, ry:r.y, bx:p.x, by:p.y, axis:"s", sg:i, side:sd, plot:false, zone:"ulica", district:DIST0, lamp:null, job:null, off:!g.ok});   // off: the van can't reach it (hidden; the slot keeps its number for old saves)
     }
   });
+  if (TOWN) {   // a downloaded town: fewer, stronger lamps. Keep the spots at crossings and on bigger streets, at least TOWN_GAP apart; the rest are hidden
+    const deg = MN.map((p, i) => MADJV[i].length), keep = [];
+    const prio = s => { const g = MSEG[s.sg]; let c = 99; for (const k of [g.a, g.b]) if (deg[k] >= 3) c = Math.min(c, Math.hypot(MN[k].x - s.x, MN[k].y - s.y)); return c - g.cl * 25; };
+    for (const s of slots.filter(s => s.axis === "s" && !s.off).sort((a, b) => prio(a) - prio(b))) { if (keep.some(o => Math.hypot(o.x - s.x, o.y - s.y) < TOWN_GAP)) s.off = true; else keep.push(s); }
+  }
   for (const p of PARKS) { let x = (p.x0 + p.x1) / 2, y = (p.y0 + p.y1) / 2; if (!ptIn(x, y, p.f)) { x = p.cx; y = p.cy; } if (!ptIn(x, y, p.f) || x < 16 || x > W - 16 || y < 16 || y > H - 16) continue;
     const r = mproj({x, y}); slots.push({id:slots.length, x, y, rx:r.x, ry:r.y, bx:x, by:y, axis:"xy", plot:false, zone:"park", district:DIST0, lamp:null, job:null}); }
   // coverage samples: the streets and the parks of this quarter
@@ -371,7 +390,7 @@ function mapPosOk(self, x, y, c) {
   const ax = c ? c.axis : self && self.axis;
   if (x < 10 || x > W - 10 || y < 10 || y > H - 10) return false;
   if (ax === "xy") { if (!inParkMap(x, y)) return false; } else if (ax === "yd") { if (!yardOk(x, y)) return false; } else if (onRoad(x, y, LAMP_CURB - 3) || inBld(x, y, 0)) return false;   // the pole stands on the sidewalk, clear of the drawn kerb (asphalt + 3 on each side)
-  for (const o of slots) if (o !== self && o !== tmp && (o.lamp || o.job) && avail(o) && Math.hypot(o.x - x, o.y - y) < 34) return false;
+  for (const o of slots) if (o !== self && o !== tmp && (o.lamp || o.job) && avail(o) && Math.hypot(o.x - x, o.y - y) < (TOWN && ax !== "xy" && ax !== "yd" ? TOWN_GAP * .55 : 34)) return false;   // a town: street lamps stand further apart
   return true;
 }
 function freeSpotMap(p) {
@@ -391,7 +410,7 @@ function moveSlotMap(s, px, py) {
 }
 function mapCands(s, cands) { const g = MSEG[s.sg], b = segD(s.bx, s.by, g); for (let d = -40; d <= 40; d += 10) { const t = b.t + d; if (t < 4 || t > g.len - 4) continue; const q = segPt(g, t, b.d * s.side); cands.push([q.x, q.y]); } }
 function startLampsMap() {
-  const st = slots.filter(s => s.zone === "ulica").sort((a, b) => Math.hypot(a.x - W / 2, a.y - H * .45) - Math.hypot(b.x - W / 2, b.y - H * .45)).slice(0, 9);
+  const st = slots.filter(s => s.zone === "ulica" && !s.off).sort((a, b) => Math.hypot(a.x - W / 2, a.y - H * .45) - Math.hypot(b.x - W / 2, b.y - H * .45)).slice(0, TOWN ? 5 : 9);
   st.forEach((s, i) => { s.lamp = newLamp(combo("kl", "ob"), [1, .9, .8, .7][i] ?? 0); if (i >= 4) s.lamp.state = i === 6 ? "burnt" : "broken"; });
   const pk = slots.find(s => s.zone === "park"); if (pk && !pk.lamp) pk.lamp = newLamp(combo("kl", "ob"), .7);
 }
@@ -899,7 +918,7 @@ function drawBg() {
 }
 
 // ---------- Rules ----------
-const avail = s => S.unlocked || !s.plot;
+const avail = s => (S.unlocked || !s.plot) && (!s.off || !!s.lamp || !!s.job);   // a hidden spot (real town) shows only if an old save has a lamp there
 const isOn = s => s && s.lamp && s.lamp.state === "ok" && s.lamp.powered && avail(s);   // would shine at night
 const isLit = s => isOn(s) && S.phase === "night";
 // on = true: lamps that would shine (coverage). on = false: what actually shines now, reflectors included (scares hooligans)
@@ -1407,7 +1426,7 @@ function refreshTools() {
     $("tool-" + F.id).setAttribute("aria-label", `${F.name}, ${m.cost} $`); $("tool-" + F.id).title = F.name;
     $("tool-" + F.id).innerHTML = Tx`<span class="key">${F.key}</span><span class="ico">${ICONS[F.id]}</span>
       <span class="nm"><span class="long">${F.name}</span><span class="short">${F.short.replace(" LED", "")}</span></span><span class="pr">${m.cost} $</span>
-      <span class="tg">${F.kind === "park" ? Tx("Park") : Tx("Ulica")} · ${F.tone}</span><span class="rbar"><i style="width:${Math.round(m.r / 180 * 100)}%"></i></span>
+      <span class="tg">${F.kind === "park" ? Tx("Park") : Tx("Ulica")} · ${F.tone}</span><span class="rbar"><i style="width:${Math.min(100, Math.round(m.r / (TOWN ? 270 : 180) * 100))}%"></i></span>
       <span class="st">${F.style} · svetiljka ${F.cost} $ + sijalica ${B.name} ${B.cost} $<br>Domet ${m.r} · struja ${m.power} · vek ${m.life}s · otpornost ${F.armor}×<br>${Tx("Plus kabl do generatora: što dalje, to skuplje.")}</span>`;
   }
   for (const b of Object.values(BULBS)) {
