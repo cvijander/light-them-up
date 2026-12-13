@@ -191,7 +191,7 @@ const DIST0 = MAP && MAP.dist ? MAP.dist : MAP ? (() => { let a = 0, b = 0; for 
 const qStyle = q => { let a = 0, b = 0; for (const [k] of q.bldg) { if (k === 1) a++; if (k === 2) b++; } return b / Math.max(1, a + b) > .2 ? "novi" : "stari"; };
 const LMK = [];
 const STW = [16, 34, 38, 44];   // drawn street width per road class (service, residential, tertiary, secondary)
-const MN = [], MSEG = [], MADJ = [], PARKS = [], COVER_PTS = [], XS = [], BLD = [];
+const MN = [], MSEG = [], MADJ = [], MOK = [], PARKS = [], COVER_PTS = [], XS = [], BLD = [];
 const GENP = {x:6, y:100}, DEPR = {x:548, y:104}, GOFF = {x:0, y:0}, GANG_Y = [70, 610, 215];
 let HOUSE_K = 1;
 const AUTO_COST = 250, META_KEY = "lightThemUp.borca.meta";
@@ -210,7 +210,8 @@ function curbCar(c) {   // a parked car goes to the kerb of its street, half on 
 function onRoad(x, y, pad) { for (const g of MSEG) { if (Math.abs(x - (g.ax + g.bx) / 2) > g.len / 2 + 40 || Math.abs(y - (g.ay + g.by) / 2) > g.len / 2 + 40) continue; if (segD(x, y, g).d < g.w / 2 + pad) return true; } return false; }
 function inBld(x, y, pad = 0) { for (const b of BLD) if (x > b.x0 - pad && x < b.x1 + pad && y > b.y0 - pad && y < b.y1 + pad && (pad > 0 || ptIn(x, y, b.f))) return true; return false; }
 const inParkMap = (x, y) => PARKS.some(p => x > p.x0 && x < p.x1 && y > p.y0 && y < p.y1 && ptIn(x, y, p.f));
-function mproj(p) { let b = null; for (let i = 0; i < MSEG.length; i++) { const g = MSEG[i]; if (g.cl < 1) continue; const o = segD(p.x, p.y, g); if (!b || o.d < b.d) b = Object.assign(o, {g, i}); } return b; }
+function mproj(p) {   // nearest drivable street point: only streets the depot can reach (a lane next to it is better than a long drive)
+  let b = null, bs = Infinity; for (let i = 0; i < MSEG.length; i++) { const g = MSEG[i]; if (!g.ok) continue; const o = segD(p.x, p.y, g), sc = o.d + (g.cl < 1 ? 12 : 0); if (sc < bs) { bs = sc; b = Object.assign(o, {g, i}); } } return b; }
 function mdij(src) {   // src: [[node, cost]], returns {dist, prev}
   const n = MN.length, dist = new Float64Array(n).fill(Infinity), prev = new Int32Array(n).fill(-1), done = new Uint8Array(n);
   for (const [v, c] of src) if (c < dist[v]) dist[v] = c;
@@ -258,8 +259,16 @@ function buildMap() {
   for (const [cl, name, ids] of MAP.roads) for (let k = 1; k < ids.length; k++) {
     const a = ids[k - 1], b = ids[k], A = MN[a], B = MN[b], len = Math.hypot(B.x - A.x, B.y - A.y); if (len < .5) continue;
     MSEG.push({a, b, ax:A.x, ay:A.y, bx:B.x, by:B.y, len, ux:(B.x - A.x) / len, uy:(B.y - A.y) / len, cl, name, w:STW[cl]});
-    if (cl >= 1) { MADJ[a].push([b, len]); MADJ[b].push([a, len]); }
+    const c = cl >= 1 ? len : len * 3; MADJ[a].push([b, c]); MADJ[b].push([a, c]);   // service lanes link streets too (a real town is often cut up without them), but cost more, so cars keep to the streets
   }
+  // In a real town the downloaded piece can fall apart: a street cut by the map edge, a lane missing in OpenStreetMap.
+  // Vans may only use the biggest connected network (the one with the most street inside the quarter), else route() has no way and they drive straight over grass and houses.
+  { const comp = new Int32Array(MN.length).fill(-1), score = []; let nc = 0;
+    for (let s0 = 0; s0 < MN.length; s0++) { if (comp[s0] >= 0 || !MADJ[s0].length) continue; const st = [s0]; comp[s0] = nc; while (st.length) { const u = st.pop(); for (const [v] of MADJ[u]) if (comp[v] < 0) { comp[v] = nc; st.push(v); } } score.push(0); nc++; }
+    for (const g of MSEG) { const mx = (g.ax + g.bx) / 2, my = (g.ay + g.by) / 2; if (g.cl >= 1 && mx > 0 && mx < W && my > 0 && my < H) score[comp[g.a]] += g.len; }
+    const main = score.indexOf(Math.max(...score));
+    for (let i = 0; i < MN.length; i++) MOK[i] = comp[i] === main && main >= 0;
+    for (const g of MSEG) g.ok = MOK[g.a]; }
   const box = f => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, A = 0, cx = 0, cy = 0; for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) { x0 = Math.min(x0, f[i]); y0 = Math.min(y0, f[i + 1]); x1 = Math.max(x1, f[i]); y1 = Math.max(y1, f[i + 1]); A += f[j] * f[i + 1] - f[i] * f[j + 1]; cx += f[i]; cy += f[i + 1]; } return {x0, y0, x1, y1, A:Math.abs(A) / 2, cx:cx / (f.length / 2), cy:cy / (f.length / 2)}; };
   for (const [t, f] of MAP.green) { const b = box(f); if (!t && b.A > 5000) PARKS.push({f, ...b}); }
   for (const [k, f] of MAP.bldg) BLD.push({k, f, ...box(f)});
@@ -282,7 +291,7 @@ function buildMap() {
   // suggested lamp spots along the streets, on alternating sides
   const base = [];
   MSEG.forEach((g, i) => {
-    if (g.cl < 1 || g.len < 50) return;
+    if (g.cl < 1 || g.len < 50 || !g.ok) return;
     for (let t = 45, sd = i % 2 ? 1 : -1; t < g.len - 25; t += 125, sd = -sd) {
       const off = g.w / 2 + 9, p = segPt(g, t, off * sd);
       if (p.x < 16 || p.x > W - 16 || p.y < 16 || p.y > H - 16 || onRoad(p.x, p.y, 4) || inBld(p.x, p.y, 3) || base.some(o => Math.hypot(o.x - p.x, o.y - p.y) < 85)) continue;
@@ -293,7 +302,7 @@ function buildMap() {
   for (const p of PARKS) { let x = (p.x0 + p.x1) / 2, y = (p.y0 + p.y1) / 2; if (!ptIn(x, y, p.f)) { x = p.cx; y = p.cy; } if (!ptIn(x, y, p.f) || x < 16 || x > W - 16 || y < 16 || y > H - 16) continue;
     const r = mproj({x, y}); slots.push({id:slots.length, x, y, rx:r.x, ry:r.y, bx:x, by:y, axis:"xy", plot:false, zone:"park", district:DIST0, lamp:null, job:null}); }
   // coverage samples: the streets and the parks of this quarter
-  for (const g of MSEG) if (g.cl >= 1) for (let t = 0; t <= g.len; t += 20) { const x = g.ax + g.ux * t, y = g.ay + g.uy * t; if (x > 4 && x < W - 4 && y > 4 && y < H - 4) COVER_PTS.push([x, y]); }
+  for (const g of MSEG) if (g.cl >= 1 && g.ok) for (let t = 0; t <= g.len; t += 20) { const x = g.ax + g.ux * t, y = g.ay + g.uy * t; if (x > 4 && x < W - 4 && y > 4 && y < H - 4) COVER_PTS.push([x, y]); }
   for (const p of PARKS) for (let x = p.x0 + 10; x < p.x1; x += 24) for (let y = p.y0 + 10; y < p.y1; y += 24) if (x > 4 && x < W - 4 && y > 4 && y < H - 4 && ptIn(x, y, p.f)) COVER_PTS.push([x, y]);
   // streets crossing the edge of the screen: traffic comes and goes here, the gang enters from the left
   const ins = p => p.x >= 0 && p.x <= W && p.y >= 0 && p.y <= H;
@@ -367,7 +376,7 @@ function mapPosOk(self, x, y, c) {
 }
 function freeSpotMap(p) {
   const cands = [];
-  MSEG.forEach((g, i) => { if (g.cl < 1) return; const o = segD(p.x, p.y, g); if (o.d > 60 || o.t < 6 || o.t > g.len - 6) return; const lat = cl2(o.d, g.w / 2 + LAMP_CURB, g.w / 2 + 19), q = segPt(g, o.t, lat * o.side);
+  MSEG.forEach((g, i) => { if (g.cl < 1 || !g.ok) return; const o = segD(p.x, p.y, g); if (o.d > 60 || o.t < 6 || o.t > g.len - 6) return; const lat = cl2(o.d, g.w / 2 + LAMP_CURB, g.w / 2 + 19), q = segPt(g, o.t, lat * o.side);
     cands.push({x:q.x, y:q.y, rx:o.x, ry:o.y, axis:"s", sg:i, side:o.side}); });
   if (inParkMap(p.x, p.y)) { const r = mproj(p); if (r) cands.push({x:p.x, y:p.y, rx:r.x, ry:r.y, axis:"xy"}); }
   cands.sort((a, b) => Math.hypot(a.x - p.x, a.y - p.y) - Math.hypot(b.x - p.x, b.y - p.y));
@@ -387,7 +396,7 @@ function startLampsMap() {
   const pk = slots.find(s => s.zone === "park"); if (pk && !pk.lamp) pk.lamp = newLamp(combo("kl", "ob"), .7);
 }
 function patrolPathMap() {
-  const ins = MN.map((p, i) => i).filter(i => MADJ[i].length && MN[i].x > 20 && MN[i].x < W - 20 && MN[i].y > 20 && MN[i].y < H - 20), pick = [];
+  const ins = MN.map((p, i) => i).filter(i => MOK[i] && MN[i].x > 20 && MN[i].x < W - 20 && MN[i].y > 20 && MN[i].y < H - 20), pick = [];
   let cur = {x:DEPOT.x, y:DEPOT.y};
   for (let k = 0; k < 6 && ins.length; k++) { let b = -1, bd = -1; for (const i of ins) { const d = Math.min(...[cur, ...pick.map(j => MN[j])].map(p => Math.hypot(p.x - MN[i].x, p.y - MN[i].y))); if (d > bd) { bd = d; b = i; } } pick.push(b); }
   const order = []; let at = {x:DEPOT.x, y:DEPOT.y}; const left = pick.slice();
@@ -1528,7 +1537,7 @@ function drawQ() {
 // ---------- Your own town: turn OpenStreetMap data (Overpass JSON, "out geom") into playable quarters, like Borča ----------
 const CITY = (() => {
   const QW = 620, QH = 1000, KQ = 3, STW_ = [16, 34, 38, 44], NX = 3, NY = 3, PAD = 70;
-  const ROADC = {trunk:3, primary:3, primary_link:2, secondary:3, secondary_link:2, tertiary:2, tertiary_link:2, residential:1, unclassified:1, living_street:1, service:0};
+  const ROADC = {trunk:3, primary:3, primary_link:2, secondary:3, secondary_link:2, tertiary:2, tertiary_link:2, trunk_link:2, residential:1, unclassified:1, living_street:1, road:1, service:0};
   const TY = {school:"skola", place_of_worship:"crkva", marketplace:"pijaca", library:"biblioteka", kindergarten:"vrtic", clinic:"dom zdravlja", doctors:"dom zdravlja", police:"policija"};
   const DEF = {skola:"Škola", crkva:"Crkva", pijaca:"Pijaca", biblioteka:"Biblioteka", vrtic:"Vrtić", "dom zdravlja":"Dom zdravlja", policija:"Policija"};
   const CYR = "абвгдђежзијклљмнњопрстћуфхцчџшАБВГДЂЕЖЗИЈКЛЉМНЊОПРСТЋУФХЦЧЏШ", LAT = "a b v g d đ e ž z i j k l lj m n nj o p r s t ć u f h c č dž š A B V G D Đ E Ž Z I J K L Lj M N Nj O P R S T Ć U F H C Č Dž Š".split(" ");
