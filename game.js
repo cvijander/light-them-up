@@ -198,6 +198,7 @@ const STW = [16, 34, 38, 44];   // drawn street width per road class (service, r
 const MN = [], MSEG = [], MADJ = [], MADJV = [], MOK = [], PARKS = [], COVER_PTS = [], XS = [], BLD = [];
 const GENP = {x:6, y:100}, DEPR = {x:548, y:104}, GOFF = {x:0, y:0}, GANG_Y = [70, 610, 215];
 let HOUSE_K = 1;
+const mute = c => { const n = parseInt(c.slice(1), 16), k = .55; return "#" + [n >> 16, n >> 8 & 255, n & 255].map(v => Math.round(v * k + 40 * (1 - k)).toString(16).padStart(2, "0")).join(""); };   // a real OSM colour, darkened for the night
 const VIS_M = 14;   // how far past the edge of the quarter a van may drive (it stays visible)
 const AUTO_COST = 250, META_KEY = "lightThemUp.borca.meta";
 const cl2 = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -283,7 +284,7 @@ function buildMap() {
     for (const g of MSEG) g.ok = MOK[g.a] && MADJV[g.a].some(([v]) => v === g.b); break; }
   const box = f => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, A = 0, cx = 0, cy = 0; for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) { x0 = Math.min(x0, f[i]); y0 = Math.min(y0, f[i + 1]); x1 = Math.max(x1, f[i]); y1 = Math.max(y1, f[i + 1]); A += f[j] * f[i + 1] - f[i] * f[j + 1]; cx += f[i]; cy += f[i + 1]; } return {x0, y0, x1, y1, A:Math.abs(A) / 2, cx:cx / (f.length / 2), cy:cy / (f.length / 2)}; };
   for (const [t, f] of MAP.green) { const b = box(f); if (!t && b.A > 5000) PARKS.push({f, ...b}); }
-  for (const [k, f] of MAP.bldg) BLD.push({k, f, ...box(f)});
+  for (const [k, f, lv, col] of MAP.bldg) BLD.push({k, f, lv:lv || 0, col:col || "", ...box(f)});   // lv, col: real levels and colour from OpenStreetMap (downloaded towns, when mapped)
   GENP.x = MAP.gen[0]; GENP.y = MAP.gen[1]; GOFF.x = GENP.x - 6; GOFF.y = GENP.y - 100; DEPR.x = MAP.depot[0]; DEPR.y = MAP.depot[1];
   DEPOT.x = MAP.depotPt[0]; DEPOT.y = MAP.depotPt[1];
   { const c = {x:DEPR.x + MAP.depot[2] / 2, y:DEPR.y + MAP.depot[3] / 2}, g = mproj(DEPOT), n = mproj(c);   // the gate must be on the vans' network and on the screen, else they leave the quarter or cross grass to reach it
@@ -295,10 +296,10 @@ function buildMap() {
   let wsum = 0;
   for (const b of BLD) {
     if (b.k < 1 || b.A < 150) continue;
-    if (b.cx < 8 || b.cx > W - 8 || b.cy < 8 || b.cy > H - 8) { const r = Math.abs(Math.round(b.cx * 7 + b.cy * 13)); b.roof = b.k === 2 ? flats[r % flats.length] : roofs[r % roofs.length]; continue; }   // just outside the quarter: real colour and height, but not a game house
+    if (b.cx < 8 || b.cx > W - 8 || b.cy < 8 || b.cy > H - 8) { const r = Math.abs(Math.round(b.cx * 7 + b.cy * 13)); b.roof = b.col ? mute(b.col) : b.k === 2 ? flats[r % flats.length] : roofs[r % roofs.length]; continue; }   // just outside the quarter: real colour and height, but not a game house
     const wt = cl2(b.A / 1400, .5, 3); wsum += wt;
     b.house = houses.length;
-    houses.push({id:houses.length, k:b.k, x:b.x0, y:b.y0, w:b.x1 - b.x0, h:b.y1 - b.y0, cx:b.cx, cy:b.cy, poly:b.f, wt, plot:false, roof:b.k === 2 ? flats[srand() * flats.length | 0] : roofs[srand() * roofs.length | 0], lit:0, glow:0, sat:0,
+    houses.push({id:houses.length, k:b.k, lv:b.lv, x:b.x0, y:b.y0, w:b.x1 - b.x0, h:b.y1 - b.y0, cx:b.cx, cy:b.cy, poly:b.f, wt, plot:false, roof:(() => { const r = b.k === 2 ? flats[srand() * flats.length | 0] : roofs[srand() * roofs.length | 0]; return b.col ? mute(b.col) : r; })(), lit:0, glow:0, sat:0,
       win:[srand() > .3, srand() > .3, srand() > .5, srand() > .4]});
   }
   HOUSE_K = (wsum ? 60 / wsum : 1) * (IZ_PAY[MAP.style] || 1);
@@ -473,7 +474,7 @@ function drawBgMap(c) {
   c.strokeStyle = "#6b6448"; c.lineWidth = 1.5; c.setLineDash([10, 12]); for (const [cl, , ids] of MAP.roads) if (cl >= 2) line(ids);
   c.setLineDash([3, 4]); c.strokeStyle = "rgba(210,200,170,.3)"; c.lineWidth = 2; for (const f of MAP.foot) { c.beginPath(); c.moveTo(f[0], f[1]); for (let i = 2; i < f.length; i += 2) c.lineTo(f[i], f[i + 1]); c.stroke(); }
   c.setLineDash([12, 8]); c.strokeStyle = "rgba(241,196,83,.35)"; c.lineWidth = 2.5; (MAP.border && MAP.border.length > 4 ? polyPath(c, MAP.border) : c.beginPath()); c.stroke(); c.setLineDash([]);
-  const bz = b => { const h = b.house != null ? houses[b.house] : null; if (h) return BZ(h); if (b.k < 1 || b.A < 150) return 5 * (ISO ? 1.5 : 1); return BZ({id:Math.round(b.cx + b.cy), k:b.k, poly:b.f, w:b.x1 - b.x0, h:b.y1 - b.y0}); };   // sheds stay low; real buildings just outside the quarter keep their real height
+  const bz = b => { const h = b.house != null ? houses[b.house] : null; if (h) return BZ(h); if (b.k < 1 || b.A < 150) return 5 * (ISO ? 1.5 : 1); return BZ({id:Math.round(b.cx + b.cy), k:b.k, lv:b.lv, poly:b.f, w:b.x1 - b.x0, h:b.y1 - b.y0}); };   // sheds stay low; real buildings just outside the quarter keep their real height
   c.fillStyle = "rgba(0,0,0,.35)"; for (const b of BLD) { const z = bz(b); for (let k = 0; k <= 1; k += .5) { c.save(); c.translate(SHV.x * z * k, SHV.y * z * k); polyPath(c, b.f); c.fill(); c.restore(); } }   // ground shadows
   for (const b of ISO ? BLD.slice().sort((a, b2) => proj(a.x1, a.y1).y - proj(b2.x1, b2.y1).y) : BLD) {
     const h = b.house != null ? houses[b.house] : null, fac = h && (S.zInd && inRect(h.cx, h.cy, ZONES2.ind.r) || MAP.style === "ind" && h.k === 1 && h.w * h.h > 3000);   // warehouses get the ribbed factory roof
@@ -768,7 +769,7 @@ function resize() {
 let rsP = false; new ResizeObserver(() => { if (rsP) return; rsP = true; requestAnimationFrame(() => { rsP = false; if (cv.offsetWidth !== cssW || cv.offsetHeight !== cssH) resize(); }); }).observe(cv);   // at most once a frame, only for a real size change
 const VSH = () => pbox().w * cssH / cssW;   // projected units visible top to bottom at VZ = 1
 // A little 3D: buildings stand up. Each house keeps its spot on the ground; its roof is drawn BZ units higher and a front wall fills the gap.
-const BZ = h => (!h ? 8 : h.fac ? 16 : h.plot ? 11 : h.poly ? (h.k === 2 && MAP.style === "tow" ? 22 + (h.id % 3) * 3 : h.w * h.h > 1400 ? 16 : 11) : facade(h).kind === "flat" ? 19 : 14) * (ISO ? 1.5 : 1);
+const BZ = h => (!h ? 8 : h.fac ? 16 : h.plot ? 11 : h.poly && h.lv ? cl2(5 + h.lv * 3.4, 8, 60) : h.poly ? (h.k === 2 && MAP.style === "tow" ? 22 + (h.id % 3) * 3 : h.w * h.h > 1400 ? 16 : 11) : facade(h).kind === "flat" ? 19 : 14) * (ISO ? 1.5 : 1);
 // ---------- Building faces (invented quarter): a few shops with a shop window and an awning, some taller flats, the rest plain houses ----------
 // Picked from the house number, so a house always looks the same; the footprints and the street layout do not change.
 const AWN = ["#b8453a", "#2f6fa8", "#3f8a52", "#c0842a", "#7a4f9a"];
@@ -1554,6 +1555,7 @@ function drawQ() {
   $("qinfo").textContent = (na ? Tx`Automatizovano ${na} od ${BQ.q.length} kvartova. Donose +${Object.values(m.auto).reduce((a, b) => a + b, 0)} $ svake zore. ` : "") + Tx`${partName(QPART)}: ${G.qs.length} kvartova sa pravim ulicama. ★ = prava mesta (škola, crkva, pijaca...). ` + (G.qs.some(q => m.started.includes(q.id) || m.auto[q.id]) ? Tx("Kad osvetliš 90% ulica, automatizuj kvart i otvaraju se susedni.") : Tx("Dodirni kvart odakle krećeš."));
 }
 // ---------- Your own town: turn OpenStreetMap data (Overpass JSON, "out geom") into playable quarters, like Borča ----------
+const CITY_V = 2;   // town data version: 2 = real building levels/colours, rows of houses kept together, more road types. An older download is fetched again
 const CITY = (() => {
   const QW = 620, QH = 1000, KQ = 3, STW_ = [16, 34, 38, 44], NX = 3, NY = 3, PAD = 70;
   const ROADC = {trunk:3, primary:3, primary_link:2, secondary:3, secondary_link:2, tertiary:2, tertiary_link:2, trunk_link:2, residential:1, unclassified:1, living_street:1, road:1, service:0};
@@ -1592,7 +1594,9 @@ const CITY = (() => {
       else if (t.building) {
         let p = pts; if (p.length > 1 && p[0][0] === p[p.length - 1][0] && p[0][1] === p[p.length - 1][1]) p = p.slice(0, -1);
         const out = [p[0]]; for (const q of p.slice(1)) if (Math.abs(q[0] - out[out.length - 1][0]) + Math.abs(q[1] - out[out.length - 1][1]) >= 2) out.push(q);
-        if (out.length >= 3) { const ar = areaF(out.flat()); const kind = ["school", "kindergarten", "townhall", "library", "place_of_worship", "post_office"].includes(t.amenity) || ["school", "church", "public", "commercial", "retail", "apartments"].includes(t.building) || +t["building:levels"] >= 4 ? 2 : (["garage", "garages", "shed", "roof", "hut"].includes(t.building) || ar < 35 ? 0 : 1); bldg.push([kind, out]); }
+        if (out.length >= 3) { const ar = areaF(out.flat()); const kind = ["school", "kindergarten", "townhall", "library", "place_of_worship", "post_office"].includes(t.amenity) || ["school", "church", "public", "commercial", "retail", "apartments"].includes(t.building) || +t["building:levels"] >= 4 ? 2 : (["garage", "garages", "shed", "roof", "hut"].includes(t.building) || ar < 35 ? 0 : 1);
+          const lv = Math.round(Math.min(30, +t["building:levels"] || parseFloat(t.height) / 3.2 || 0)) || 0, col = /^#[0-9a-f]{6}$/i.test(t["roof:colour"] || "") ? t["roof:colour"] : /^#[0-9a-f]{6}$/i.test(t["building:colour"] || "") ? t["building:colour"] : "";
+          bldg.push([kind, out, lv, col]); }
       }
       else if (["park", "pitch", "playground", "garden"].includes(t.leisure) || ["grass", "meadow", "park", "cemetery", "recreation_ground", "village_green"].includes(t.landuse)) green.push([t.leisure === "pitch" ? 1 : 0, pts]);
       else if (t.waterway || t.natural === "water") water.push(pts);
@@ -1625,10 +1629,16 @@ const CITY = (() => {
         return false;
       };
       let bl = [];
-      for (const [kind, pts0] of bldg) {
+      const push = pts => {   // a building that touches the drawn street (wider than the real one): only its corners at the street move back, so a row of houses stays a row instead of shrinking into separate boxes
+        const q = pts.map(p => p.slice());
+        for (let it = 0; it < 3; it++) for (const p of q) for (const [a, b, w] of segs) { const [d, t] = dseg(p, a, b); if (d >= w + .5) continue; const nx = a[0] + (b[0] - a[0]) * t, ny = a[1] + (b[1] - a[1]) * t, l = hyp(p[0] - nx, p[1] - ny); if (l < .01) continue; p[0] = nx + (p[0] - nx) / l * (w + .6); p[1] = ny + (p[1] - ny) / l * (w + .6); }
+        return areaF(q.flat()) > areaF(pts.flat()) * .45 ? q.map(p => [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10]) : null; };
+      for (const [kind, pts0, lv, col] of bldg) {
         const pts = pts0.map(L), gx = pts.reduce((a, p) => a + p[0], 0) / pts.length, gy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
         if (!inwin([gx, gy], 30)) continue;
-        for (const f of [1, .85, .72, .6]) { const q = pts.map(p => [Math.round((gx + (p[0] - gx) * f) * 10) / 10, Math.round((gy + (p[1] - gy) * f) * 10) / 10]); if (!clash(q)) { bl.push([kind, q.flat()]); break; } }
+        const ex = lv || col ? [lv || 0, col || ""] : [], pq = push(pts);
+        if (pq && !clash(pq)) { bl.push([kind, pq.flat(), ...ex]); continue; }
+        for (const f of [1, .85, .72, .6]) { const q = (pq || pts).map(p => [Math.round((gx + (p[0] - gx) * f) * 10) / 10, Math.round((gy + (p[1] - gy) * f) * 10) / 10]); if (!clash(q)) { bl.push([kind, q.flat(), ...ex]); break; } }
       }
       const gr = green.map(([t, p]) => [t, p.map(L)]).filter(([, p]) => p.some(q => inwin(q, 20))).map(([t, p]) => [t, p.flat()]);
       const wa = water.map(p => p.map(L)).filter(p => p.some(q => inwin(q))).map(p => p.flat());
@@ -1684,7 +1694,7 @@ const CITY = (() => {
       const clear = [dep, gen, ...[kiosk, bus].filter(Boolean).map(s => [s[0] - 18, s[1] - 16, 36, 30])];
       bl = bl.filter(b => !clear.some(r => overlap(r, b[1], 5)));
       const top = [...names.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => e[0]);
-      OUT.push({id:idBase + OUT.length, gx:gxBase + i, gy:j, part:"my", lm, name:`Kvart ${OUT.length + 1}`, streets:top.length ? top : ["ulice bez imena"], nodes:NO.flat(), roads:R, bldg:bl, green:gr, water:wa, foot:fo, border:[], depot:dep, gen, depotPt:bp[1], depotAng:Math.round(bp[2] * 1000) / 1000, spots:[kiosk, bus], cars});
+      OUT.push({v:CITY_V, id:idBase + OUT.length, gx:gxBase + i, gy:j, part:"my", lm, name:`Kvart ${OUT.length + 1}`, streets:top.length ? top : ["ulice bez imena"], nodes:NO.flat(), roads:R, bldg:bl, green:gr, water:wa, foot:fo, border:[], depot:dep, gen, depotPt:bp[1], depotAng:Math.round(bp[2] * 1000) / 1000, spots:[kiosk, bus], cars});
     }
     return OUT;
   }
@@ -2053,7 +2063,8 @@ async function cityLoad(lat, lon, name, cc) {
   $("cityGo").disabled = $("cityGeo").disabled = true;
   try {
     const key = CDB.key(lat, lon), hit = await CDB.get(key);
-    let q = hit && hit.q;
+    let q = hit && hit.q && hit.q[0] && hit.q[0].v >= CITY_V ? hit.q : null;
+    const stale = !!(hit && hit.q && !q);   // downloaded with an older version: fetch it again (its quarters change, so its old progress can't be kept)
     if (!q) {
     say(Tx`Preuzimam ulice za „${name}"… (do pola minuta)`);
     let data = null;
@@ -2076,6 +2087,10 @@ async function cityLoad(lat, lon, name, cc) {
     const base = BQ0.q.length; CDB.put({key, name, lat, lon, cc, q, t:Date.now()}); RECS_ADD_CITY(name);
     const PK = "lightThemUp.prog.", same = CITYD && CDB.key(CITYD.lat, CITYD.lon) === key;
     let m = meta();
+    if (stale) try {
+      localStorage.removeItem(PK + key);
+      if (same) { NOSAVE = true; for (let id = base; id < base + 20; id++) localStorage.removeItem("lightThemUp.borca.q" + id); for (const k of Object.keys(m.auto)) if (+k >= base) delete m.auto[k]; m.started = m.started.filter(k => k < base); metaSave(m); localStorage.setItem("lightThemUp.city", JSON.stringify({name, lat, lon, q})); }
+    } catch (e) {}
     try {   // every town keeps its own progress: park the old town's saves and quarters, bring back this town's
       if (!same) {
         if (S.started && MAP && MAP.part === "my") { save(); NOSAVE = true; }
