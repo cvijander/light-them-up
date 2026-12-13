@@ -29,8 +29,8 @@ const FIXTURES = {
 };
 
 // A town the player downloaded (not Borča, not the invented quarters): fewer lamps that shine further and cost a bit more, so a big real map stays clear on a phone
-const TOWN = !!MAP && MAP.part === "my", TOWN_GAP = 200;
-if (TOWN) for (const F of Object.values(FIXTURES)) { F.r = Math.round(F.r * 1.5); F.cost = Math.round(F.cost * 1.4); F.repair = Math.round(F.repair * 1.3); }
+const TOWN = !!MAP && MAP.part === "my", TOWN_GAP = 160;
+if (TOWN) for (const F of Object.values(FIXTURES)) { F.r = Math.round(F.r * 1.3); F.cost = Math.round(F.cost * 1.3); F.repair = Math.round(F.repair * 1.3); }
 
 const SFX = (() => {
   let ctx = null;
@@ -275,11 +275,9 @@ function buildMap() {
   for (let pass = 0; pass < 2; pass++) { const comp = new Int32Array(MN.length).fill(-1), score = []; let nc = 0;
     for (let s0 = 0; s0 < MN.length; s0++) { if (comp[s0] >= 0 || !MADJV[s0].length) continue; const st = [s0]; comp[s0] = nc; while (st.length) { const u = st.pop(); for (const [v] of MADJV[u]) if (comp[v] < 0) { comp[v] = nc; st.push(v); } } score.push(0); nc++; }
     for (const g of MSEG) { const mx = (g.ax + g.bx) / 2, my = (g.ay + g.by) / 2; if (g.cl >= 1 && mx > 0 && mx < W && my > 0 && my < H) score[comp[g.a]] += g.len; }
-    let main = score.indexOf(Math.max(...score)), dc = -1, dd = 1e9;   // the network at the depot wins unless it is tiny: the vans start there
-    for (const g of MSEG) { if (comp[g.a] < 0 || !MADJV[g.a].some(([v]) => v === g.b)) continue; const o = segD(MAP.depot[0] + MAP.depot[2] / 2, MAP.depot[1] + MAP.depot[3] / 2, g); if (o.d < dd) { dd = o.d; dc = comp[g.a]; } }
-    if (dc >= 0 && dd < 110 && score[dc] >= score[main] * .3) main = dc;
+    const main = score.indexOf(Math.max(...score)), total = score.reduce((a, b) => a + b, 0);
     let dm = 1e9; for (const g of MSEG) if (comp[g.a] === main && MADJV[g.a].some(([v]) => v === g.b)) dm = Math.min(dm, segD(MAP.depot[0] + MAP.depot[2] / 2, MAP.depot[1] + MAP.depot[3] / 2, g).d);
-    if (!pass && dm > 110) { for (let i = 0; i < MN.length; i++) MADJV[i] = MADJ[i].slice(); continue; }   // the depot's street joins the rest only outside the screen: then the vans may drive round outside too (better than over grass)
+    if (!pass && (dm > 110 || score[main] < total * .75)) { for (let i = 0; i < MN.length; i++) MADJV[i] = MADJ[i].slice(); continue; }   // the depot is far from that network, or a big part of the quarter's streets join it only outside the screen: then the vans may drive round outside too (better than over grass, and every street still counts for the 90% goal)
     for (let i = 0; i < MN.length; i++) MOK[i] = comp[i] === main && main >= 0;
     for (const g of MSEG) g.ok = MOK[g.a] && MADJV[g.a].some(([v]) => v === g.b); break; }
   const box = f => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, A = 0, cx = 0, cy = 0; for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) { x0 = Math.min(x0, f[i]); y0 = Math.min(y0, f[i + 1]); x1 = Math.max(x1, f[i]); y1 = Math.max(y1, f[i + 1]); A += f[j] * f[i + 1] - f[i] * f[j + 1]; cx += f[i]; cy += f[i + 1]; } return {x0, y0, x1, y1, A:Math.abs(A) / 2, cx:cx / (f.length / 2), cy:cy / (f.length / 2)}; };
@@ -412,7 +410,7 @@ function moveSlotMap(s, px, py) {
 function mapCands(s, cands) { const g = MSEG[s.sg], b = segD(s.bx, s.by, g); for (let d = -40; d <= 40; d += 10) { const t = b.t + d; if (t < 4 || t > g.len - 4) continue; const q = segPt(g, t, b.d * s.side); cands.push([q.x, q.y]); } }
 function startLampsMap() {
   const st = slots.filter(s => s.zone === "ulica" && !s.off).sort((a, b) => Math.hypot(a.x - W / 2, a.y - H * .45) - Math.hypot(b.x - W / 2, b.y - H * .45)).slice(0, TOWN ? 5 : 9);
-  st.forEach((s, i) => { s.lamp = newLamp(combo("kl", "ob"), [1, .9, .8, .7][i] ?? 0); if (i >= 4) s.lamp.state = i === 6 ? "burnt" : "broken"; });
+  st.forEach((s, i) => { s.lamp = newLamp(combo("kl", "ob"), [1, .9, .8, .7][i] ?? 0); if (i >= (TOWN ? 2 : 4)) s.lamp.state = i === 6 || TOWN && i === 3 ? "burnt" : "broken"; });   // a town: 2 of its 5 lamps work at the start
   const pk = slots.find(s => s.zone === "park"); if (pk && !pk.lamp) pk.lamp = newLamp(combo("kl", "ob"), .7);
 }
 function patrolPathMap() {
@@ -1427,7 +1425,7 @@ function refreshTools() {
     $("tool-" + F.id).setAttribute("aria-label", `${F.name}, ${m.cost} $`); $("tool-" + F.id).title = F.name;
     $("tool-" + F.id).innerHTML = Tx`<span class="key">${F.key}</span><span class="ico">${ICONS[F.id]}</span>
       <span class="nm"><span class="long">${F.name}</span><span class="short">${F.short.replace(" LED", "")}</span></span><span class="pr">${m.cost} $</span>
-      <span class="tg">${F.kind === "park" ? Tx("Park") : Tx("Ulica")} · ${F.tone}</span><span class="rbar"><i style="width:${Math.min(100, Math.round(m.r / (TOWN ? 270 : 180) * 100))}%"></i></span>
+      <span class="tg">${F.kind === "park" ? Tx("Park") : Tx("Ulica")} · ${F.tone}</span><span class="rbar"><i style="width:${Math.min(100, Math.round(m.r / (TOWN ? 235 : 180) * 100))}%"></i></span>
       <span class="st">${F.style} · svetiljka ${F.cost} $ + sijalica ${B.name} ${B.cost} $<br>Domet ${m.r} · struja ${m.power} · vek ${m.life}s · otpornost ${F.armor}×<br>${Tx("Plus kabl do generatora: što dalje, to skuplje.")}</span>`;
   }
   for (const b of Object.values(BULBS)) {
