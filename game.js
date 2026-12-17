@@ -802,23 +802,23 @@ function winPts(h) {
   const mid = cand.length || out.length ? [...cand, ...out].sort((a, b) => Math.hypot(a[0] - h.cx, a[1] - h.cy) - Math.hypot(b[0] - h.cx, b[1] - h.cy))[0] : [h.cx, h.cy];
   h.bar = mid; return (h.wp = out);
 }
-// Windows of a real building (any outline): on every wall that faces the viewer, one row per floor, about one window per 8 units of wall.
+// Windows of a real building (any outline): on every wall that faces the viewer, one row per floor, about one window per 12 units of wall.
 // Laid out once per house as fractions (u along the wall, t up the wall), so they follow the wall at any height.
 function wallWins(h, z) {
   if (h.ww) return h.ww;
   const P = h.poly, n = P.length / 2; let A2 = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; A2 += P[2 * i] * P[2 * j + 1] - P[2 * j] * P[2 * i + 1]; }
-  const sg = A2 > 0 ? 1 : -1, fl = cl2(h.lv || Math.round(z / (3.4 * (ISO ? 1.5 : 1))) || 1, 1, 8), out = [];
+  const sg = A2 > 0 ? 1 : -1, fl = cl2(h.lv || Math.round(z / (3.4 * (ISO ? 1.5 : 1))) || 1, 1, 6), out = [];
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, ax = P[2 * i], ay = P[2 * i + 1], dx = P[2 * j] - ax, dy = P[2 * j + 1] - ay, L = Math.hypot(dx, dy); if (L < 9) continue;
-    const nx = -dy / L * sg, ny = dx / L * sg, sn = proj(nx, ny); if (sn.y < .12) continue;   // turned away from the viewer (or edge-on): hidden
-    const m = Math.floor((L - 3) / 8), pad = (L - m * 8) / 2;
-    for (let f = 0; f < fl; f++) for (let c = 0; c < m; c++) out.push({ax, ay, ux:dx / L, uy:dy / L, u:pad + c * 8 + 2.2, du:3.6, t:(f + .28) / fl, dt:.42 / fl, r:hrand(h, 40 + out.length)});
+    const j = (i + 1) % n, ax = P[2 * i], ay = P[2 * i + 1], dx = P[2 * j] - ax, dy = P[2 * j + 1] - ay, L = Math.hypot(dx, dy); if (L < 12) continue;
+    const nx = dy / L * sg, ny = -dx / L * sg, sn = proj(nx, ny);   // outward normal if (sn.y < .12) continue;   // turned away from the viewer (or edge-on): hidden
+    const m = Math.floor((L - 4) / 12), pad = (L - m * 12) / 2;
+    for (let f = 0; f < fl; f++) for (let c = 0; c < m; c++) out.push({ax, ay, ux:dx / L, uy:dy / L, u:pad + c * 12 + 4, du:4, t:(f + .28) / fl, dt:.42 / fl, r:hrand(h, 40 + out.length)});
   }
-  return (h.ww = out.slice(0, 60));
+  return (h.ww = out.slice(0, 36));
 }
 function drawWallWins(h, z, o) {
   const ws = wallWins(h, z); if (!ws.length) return;
-  const night = h.glow > .05, lim = night ? .2 + .65 * h.sat : .5;
+  const night = h.glow > .05, lim = night ? .12 + .45 * h.sat : .35;
   ctx.fillStyle = night ? `rgba(255,205,110,${.3 + .65 * h.glow})` : S.phase === "day" ? "rgba(150,180,210,.45)" : "rgba(40,50,80,.5)";
   ctx.beginPath();
   for (const w of ws) { if (w.r >= lim) continue; const x0 = w.ax + w.ux * w.u, y0 = w.ay + w.uy * w.u, x1 = x0 + w.ux * w.du, y1 = y0 + w.uy * w.du, a = w.t, b = w.t + w.dt;
