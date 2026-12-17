@@ -247,7 +247,11 @@ const metaSave = m => { try { localStorage.setItem(META_KEY, JSON.stringify(m));
 const BL = (() => { if (!MAP) return 0; const m = meta(); return Object.keys(m.auto).filter(k => +k !== MAP.id).length; })();
 const GANG_N = BL ? 1 : 2;
 const autoCost = () => AUTO_COST + 150 * BL;
-const autoIncome = () => { if (!MAP) return 0; const m = meta(); let v = 0; for (const k in m.auto) if (+k !== MAP.id) v += m.auto[k]; return v; };
+// automated quarters pay at most AUTO_MAX each (old saves with huge rates are clamped here too), and all of them together
+// at most about what this quarter's own residents paid last night (min AUTO_FLOOR), so a new quarter is not won on night 1
+const AUTO_MAX = 250, AUTO_FLOOR = 400, AUTO_K = 1.5;
+const autoRaw = () => { if (!MAP) return 0; const m = meta(); let v = 0; for (const k in m.auto) if (+k !== MAP.id) v += Math.min(AUTO_MAX, m.auto[k]); return v; };
+const autoIncome = () => { const v = autoRaw(); return Math.round(Math.min(v, Math.max(AUTO_FLOOR, AUTO_K * ((typeof S !== "undefined" && S.lastPay) || 0)))); };
 function qAvail(id, m) {   // every part has its own first quarter; after that, quarters open next to automated ones
   const q = BQ.q[id]; if (m.auto[id] || m.started.includes(id)) return true;
   const same = BQ.q.filter(x => x.part === q.part).map(x => x.id), ids = Object.keys(m.auto).map(Number);
@@ -1550,7 +1554,7 @@ function drawQ() {
     if (q.lm && q.lm.length) { g.fillStyle = "#f1c453"; g.font = "700 9px Barlow, sans-serif"; g.fillText("★ " + q.lm.length, x + 12, y + 12); }
   }
   const na = Object.keys(m.auto).length;
-  $("qinfo").textContent = (na ? Tx`Automatizovano ${na} od ${BQ.q.length} kvartova. Donose +${Object.values(m.auto).reduce((a, b) => a + b, 0)} $ svake zore. ` : "") + Tx`${partName(QPART)}: ${G.qs.length} kvartova sa pravim ulicama. ★ = prava mesta (škola, crkva, pijaca...). ` + (G.qs.some(q => m.started.includes(q.id) || m.auto[q.id]) ? Tx("Kad osvetliš 90% ulica, automatizuj kvart i otvaraju se susedni.") : Tx("Dodirni kvart odakle krećeš."));
+  $("qinfo").textContent = (na ? Tx`Automatizovano ${na} od ${BQ.q.length} kvartova. Donose +${Object.values(m.auto).reduce((a, b) => a + Math.min(AUTO_MAX, b), 0)} $ svake zore. ` : "") + Tx`${partName(QPART)}: ${G.qs.length} kvartova sa pravim ulicama. ★ = prava mesta (škola, crkva, pijaca...). ` + (G.qs.some(q => m.started.includes(q.id) || m.auto[q.id]) ? Tx("Kad osvetliš 90% ulica, automatizuj kvart i otvaraju se susedni.") : Tx("Dodirni kvart odakle krećeš."));
 }
 // ---------- Your own town: turn OpenStreetMap data (Overpass JSON, "out geom") into playable quarters, like Borča ----------
 const CITY_V = 3;   // town data version: 2 = real building levels/colours, rows of houses kept together, more road types; 3 = pedestrian streets are streets, squares paved, no sidewalk lines. An older download is fetched again
@@ -2175,7 +2179,7 @@ function autoQuarter() {
   if (S.goal < 1) { msg(Tx`Prvo osvetli 90% ulica ovog kvarta (sad ${Math.floor(S.cover * 100)}%).`, true); return; }
   if (S.money < autoCost()) { msg(Tx`Automatizacija košta ${autoCost()} $.`, true); return; }
   S.money -= autoCost(); S.led.buy += autoCost(); S.auto = true;
-  const m = meta(), rate = Math.max(30, Math.round((S.lastPay || 80) * .4 / 5) * 5); S.autoRate = rate;
+  const m = meta(), rate = Math.min(AUTO_MAX, Math.max(30, Math.round((S.lastPay || 80) * .4 / 5) * 5)); S.autoRate = rate;
   const keep = Math.floor(S.money * .5); m.auto[MAP.id] = rate; m.bank = (m.bank || 0) + keep; S.money = 0; metaSave(m); SFX.win(); save();
   recInc("auto"); const ln = lvUp(); banner(Tx`Kvart ${qNum(MAP)} radi sam!`, Tx`Donosi +${rate} $ svake zore dok igraš u drugim kvartovima. Pola novca (${m.bank} $) nosiš sa sobom, pola ostaje za održavanje. Sledeći kvart je teži.` + " " + ln);
   setTimeout(IZM ? () => goalsOpen("lv") : openPicker, 2600);
