@@ -2057,24 +2057,26 @@ async function cityRecent() {   // up to 3 buttons for the last downloaded towns
   for (const c of a) { const b = document.createElement("button"); b.type = "button"; b.className = "ghost"; b.textContent = c.name; b.onclick = () => cityLoad(c.lat, c.lon, c.name, c.cc); box.appendChild(b); }
 }
 function cityLink(c) { const u = new URL(location.href); u.search = ""; u.hash = ""; u.searchParams.set("city", c.name); u.searchParams.set("lat", (+c.lat).toFixed(5)); u.searchParams.set("lon", (+c.lon).toFixed(5)); return u.toString(); }
-const CITY_HOSTS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+const CITY_HOSTS = ["https://overpass-api.de/api/interpreter", "https://lz4.overpass-api.de/api/interpreter", "https://z.overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
 async function cityLoad(lat, lon, name, cc) {
   const say = t => { $("cityMsg").textContent = t; };
   $("cityGo").disabled = $("cityGeo").disabled = true;
   try {
-    const key = CDB.key(lat, lon), hit = await CDB.get(key);
+    let key = CDB.key(lat, lon), hit = await CDB.get(key);
+    if (!hit) { const near = (await CDB.all()).find(c => Math.abs(c.lat - lat) < .01 && Math.abs(c.lon - lon) < .015); if (near) { hit = near; key = near.key; lat = near.lat; lon = near.lon; } }   // the same town searched again by name lands a few metres off: use the copy already downloaded
     let q = hit && hit.q && hit.q[0] && hit.q[0].v >= CITY_V ? hit.q : null;
     let stale = !!(hit && hit.q && !q);   // downloaded with an older version: fetch it again (its quarters change, so its old progress can't be kept)
     if (!q) {
     say(Tx`Preuzimam ulice za „${name}"… (do pola minuta)`);
     let data = null;
     let why = "";
-    for (let round = 1; round <= 2 && !data; round++) {   // all map servers are asked at once (40 s each); the first answer wins. If none answers, one more try.
-      if (round > 1) { say(Tx`Mapa ne može da se preuzme: ${why}. Probaj ponovo za minut.`); await new Promise(r => setTimeout(r, 4000)); }
+    const ROUNDS = 3;
+    for (let round = 1; round <= ROUNDS && !data; round++) {   // all map servers are asked at once (40 s each); the first answer wins. If none answers, try again after a pause (busy servers often answer a bit later)
+      if (round > 1) { const wait = round === 2 ? 6 : 15; for (let k = wait; k > 0; k--) { say(Tx`Serveri sa mapama su zauzeti. Pokušavam ponovo za ${k} s…`); await new Promise(r => setTimeout(r, 1000)); } why = ""; }
       const acs = CITY_HOSTS.map(() => new AbortController()), t0 = Date.now(), body = "data=" + encodeURIComponent(CITY.query(lat, lon));
-      const tick = setInterval(() => say(Tx`Preuzimam ulice za „${name}"… server ${round}/${2}, ${Math.round((Date.now() - t0) / 1000)} s`), 1000), kill = setTimeout(() => acs.forEach(a => a.abort()), 40000);
+      const tick = setInterval(() => say(Tx`Preuzimam ulice za „${name}"… server ${round}/${ROUNDS}, ${Math.round((Date.now() - t0) / 1000)} s`), 1000), kill = setTimeout(() => acs.forEach(a => a.abort()), 40000);
       const one = (h, ac) => fetch(h, {method:"POST", body, headers:{"Content-Type":"application/x-www-form-urlencoded"}, signal:ac.signal}).then(async r => {
-        if (!r.ok) { why = r.status === 429 ? Tx("server je zauzet (previše zahteva)") : Tx`server javlja grešku ${r.status}`; throw 0; }
+        if (!r.ok) { why = r.status === 429 ? Tx("server je zauzet (previše zahteva)") : r.status >= 500 ? Tx("serveri sa mapama su trenutno preopterećeni") : Tx`server javlja grešku ${r.status}`; throw 0; }
         const d = await r.json(); if (!d || !d.elements) throw 0; return d; }, e => { if (!why || ac.signal.aborted) why = ac.signal.aborted ? Tx("server se ne javlja (isteklo 40 s)") : Tx("nema veze sa serverom (internet ili blokada)"); throw e; });
       try { data = await Promise.any(CITY_HOSTS.map((h, k) => one(h, acs[k]))); acs.forEach(a => a.abort()); } catch (e) {}
       finally { clearInterval(tick); clearTimeout(kill); }
