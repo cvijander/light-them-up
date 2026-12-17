@@ -802,6 +802,29 @@ function winPts(h) {
   const mid = cand.length || out.length ? [...cand, ...out].sort((a, b) => Math.hypot(a[0] - h.cx, a[1] - h.cy) - Math.hypot(b[0] - h.cx, b[1] - h.cy))[0] : [h.cx, h.cy];
   h.bar = mid; return (h.wp = out);
 }
+// Windows of a real building (any outline): on every wall that faces the viewer, one row per floor, about one window per 8 units of wall.
+// Laid out once per house as fractions (u along the wall, t up the wall), so they follow the wall at any height.
+function wallWins(h, z) {
+  if (h.ww) return h.ww;
+  const P = h.poly, n = P.length / 2; let A2 = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; A2 += P[2 * i] * P[2 * j + 1] - P[2 * j] * P[2 * i + 1]; }
+  const sg = A2 > 0 ? 1 : -1, fl = cl2(h.lv || Math.round(z / (3.4 * (ISO ? 1.5 : 1))) || 1, 1, 8), out = [];
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n, ax = P[2 * i], ay = P[2 * i + 1], dx = P[2 * j] - ax, dy = P[2 * j + 1] - ay, L = Math.hypot(dx, dy); if (L < 9) continue;
+    const nx = -dy / L * sg, ny = dx / L * sg, sn = proj(nx, ny); if (sn.y < .12) continue;   // turned away from the viewer (or edge-on): hidden
+    const m = Math.floor((L - 3) / 8), pad = (L - m * 8) / 2;
+    for (let f = 0; f < fl; f++) for (let c = 0; c < m; c++) out.push({ax, ay, ux:dx / L, uy:dy / L, u:pad + c * 8 + 2.2, du:3.6, t:(f + .28) / fl, dt:.42 / fl, r:hrand(h, 40 + out.length)});
+  }
+  return (h.ww = out.slice(0, 60));
+}
+function drawWallWins(h, z, o) {
+  const ws = wallWins(h, z); if (!ws.length) return;
+  const night = h.glow > .05, lim = night ? .2 + .65 * h.sat : .5;
+  ctx.fillStyle = night ? `rgba(255,205,110,${.3 + .65 * h.glow})` : S.phase === "day" ? "rgba(150,180,210,.45)" : "rgba(40,50,80,.5)";
+  ctx.beginPath();
+  for (const w of ws) { if (w.r >= lim) continue; const x0 = w.ax + w.ux * w.u, y0 = w.ay + w.uy * w.u, x1 = x0 + w.ux * w.du, y1 = y0 + w.uy * w.du, a = w.t, b = w.t + w.dt;
+    ctx.moveTo(x0 + o.x * a, y0 + o.y * a); ctx.lineTo(x1 + o.x * a, y1 + o.y * a); ctx.lineTo(x1 + o.x * b, y1 + o.y * b); ctx.lineTo(x0 + o.x * b, y0 + o.y * b); ctx.closePath(); }
+  ctx.fill();
+}
 // lit = false: the walls in the map picture (day colours); lit = true: only the windows that shine at night
 function drawFacade(c, h, o, lit) {
   const F = facade(h), X0 = h.x, X1 = h.x + h.w, Y0 = h.y, Y1 = h.y + h.h; if (F.kind === "none") return;
@@ -4380,13 +4403,12 @@ function render() {
     if (!hOn(h)) continue;
     const z = BZ(h), o = up(z), Y1 = h.y + h.h, X1 = h.x + h.w;
     const wp = winPts(h);
-    if (h.poly) { ctx.save(); ctx.translate(o.x, o.y); polyPath(ctx, h.poly); ctx.clip(); ctx.translate(-o.x, -o.y); }   // a real building: its lights stay on its own roof, never beside it
-    wp.forEach((p, i) => {
+    if (h.poly) drawWallWins(h, z, o);   // a real building: windows in the walls that face the viewer, floor by floor
+    else wp.forEach((p, i) => {
       if (!h.win[i] && !(h.glow > .05 && i < 1 + h.sat * 3.2)) return;   // a lit street switches on more windows: the happier the house, the more
       ctx.fillStyle = h.glow > .05 ? `rgba(255,205,110,${.25 + .7 * h.glow})` : S.phase === "day" ? "rgba(150,180,210,.5)" : "rgba(40,50,80,.5)";
       ctx.fillRect(p[0] - 2.5 + o.x, p[1] - 3 + o.y, 5, 6);
     });
-    if (h.poly) ctx.restore();
     if (h.glow > .05 && !h.poly && !h.fac && !(S.zInd && inRect(h.cx, h.cy, ZONES2.ind.r))) drawFacade(ctx, h, o, true);   // the same light in the walls: shop windows and some flats
     if (xmasOn && S.phase === "night" && h.lit && !h.fac) {   // New Year lights along the roof edge
       const pts = h.poly || [h.x, h.y, X1, h.y, X1, Y1, h.x, Y1], n = pts.length / 2, tq = performance.now() / 400 | 0; let k = h.id;
