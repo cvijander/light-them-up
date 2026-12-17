@@ -789,6 +789,19 @@ function facade(h) {
   else if (kind === "house") { row(0, h.w, .32, .38, 10, 4); row(1, h.h, .32, .38, 11, 4); if (win.length) { const d = win.find(w => !w.s && w.u > h.w * .35) || win[0]; Object.assign(d, {t:0, dt:.56, door:true}); } }
   return (h.fz = {kind, win, awn:AWN[hrand(h, 2) * AWN.length | 0]});
 }
+// Where a house shows its four lit windows (on the roof, seen from above). Invented houses: fixed spots. Real buildings
+// (any shape, an L or a long diagonal row): spots inside the outline, spread out, and fewer on a small building.
+function winPts(h) {
+  if (h.wp) return h.wp;
+  const base = [[.25, .28], [.68, .28], [.25, .68], [.68, .68]].map(([a, b]) => [h.x + h.w * a, h.y + h.h * b]);
+  if (!h.poly) { h.bar = [h.cx, h.y + h.h - 12]; return (h.wp = base); }
+  const P = h.poly, ins = (x, y) => ptIn(x, y, P) && ptIn(x - 3, y - 3, P) && ptIn(x + 3, y + 3, P) && ptIn(x - 3, y + 3, P) && ptIn(x + 3, y - 3, P), cand = [];
+  for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) { const x = h.x + h.w * i / 8, y = h.y + h.h * j / 8; if (ins(x, y)) cand.push([x, y]); }
+  const out = []; for (const b of base) { if (ins(b[0], b[1])) { out.push(b); continue; } }
+  while (out.length < 4 && cand.length) { let bi = 0, bd = -1; cand.forEach((c, i) => { const d = out.length ? Math.min(...out.map(o => Math.hypot(o[0] - c[0], o[1] - c[1]))) : -Math.hypot(c[0] - h.cx, c[1] - h.cy); if (d > bd) { bd = d; bi = i; } }); if (out.length && bd < 9) break; out.push(cand.splice(bi, 1)[0]); }
+  const mid = cand.length || out.length ? [...cand, ...out].sort((a, b) => Math.hypot(a[0] - h.cx, a[1] - h.cy) - Math.hypot(b[0] - h.cx, b[1] - h.cy))[0] : [h.cx, h.cy];
+  h.bar = mid; return (h.wp = out);
+}
 // lit = false: the walls in the map picture (day colours); lit = true: only the windows that shine at night
 function drawFacade(c, h, o, lit) {
   const F = facade(h), X0 = h.x, X1 = h.x + h.w, Y0 = h.y, Y1 = h.y + h.h; if (F.kind === "none") return;
@@ -4366,11 +4379,14 @@ function render() {
   for (const h of houses) {
     if (!hOn(h)) continue;
     const z = BZ(h), o = up(z), Y1 = h.y + h.h, X1 = h.x + h.w;
-    [[.25, .28], [.68, .28], [.25, .68], [.68, .68]].forEach((p, i) => {
+    const wp = winPts(h);
+    if (h.poly) { ctx.save(); ctx.translate(o.x, o.y); polyPath(ctx, h.poly); ctx.clip(); ctx.translate(-o.x, -o.y); }   // a real building: its lights stay on its own roof, never beside it
+    wp.forEach((p, i) => {
       if (!h.win[i] && !(h.glow > .05 && i < 1 + h.sat * 3.2)) return;   // a lit street switches on more windows: the happier the house, the more
       ctx.fillStyle = h.glow > .05 ? `rgba(255,205,110,${.25 + .7 * h.glow})` : S.phase === "day" ? "rgba(150,180,210,.5)" : "rgba(40,50,80,.5)";
-      ctx.fillRect(h.x + h.w * p[0] - 2.5 + o.x, h.y + h.h * p[1] - 3 + o.y, 5, 6);
+      ctx.fillRect(p[0] - 2.5 + o.x, p[1] - 3 + o.y, 5, 6);
     });
+    if (h.poly) ctx.restore();
     if (h.glow > .05 && !h.poly && !h.fac && !(S.zInd && inRect(h.cx, h.cy, ZONES2.ind.r))) drawFacade(ctx, h, o, true);   // the same light in the walls: shop windows and some flats
     if (xmasOn && S.phase === "night" && h.lit && !h.fac) {   // New Year lights along the roof edge
       const pts = h.poly || [h.x, h.y, X1, h.y, X1, Y1, h.x, Y1], n = pts.length / 2, tq = performance.now() / 400 | 0; let k = h.id;
@@ -4378,8 +4394,9 @@ function render() {
         for (let j = 0; j < m; j++, k++) { const t = j / m; if ((k + tq) % 5 === 0) continue; ctx.fillStyle = XMAS_C[k % 4]; ctx.fillRect(ax + (bx - ax) * t + o.x - 1.1, ay + (by - ay) * t + o.y - 1.1, 2.2, 2.2); } }
     }
     if (h.lit || (S.phase === "day" && h.sat > .02)) {
-      ctx.fillStyle = "rgba(8,10,20,.75)"; ctx.fillRect(h.x + 3 + o.x, h.y + h.h - 6 + o.y, h.w - 6, 4);
-      ctx.fillStyle = h.sat > .6 ? "#7ed39a" : h.sat > .3 ? "#f1c453" : "#ff9d8f"; ctx.fillRect(h.x + 3.5 + o.x, h.y + h.h - 5.5 + o.y, (h.w - 7) * h.sat, 3);
+      const bw = h.poly ? Math.min(h.w - 6, 26) : h.w - 6, bx = h.poly ? h.bar[0] - bw / 2 : h.x + 3, by = h.poly ? h.bar[1] + 6 : h.y + h.h - 6;   // a real building: the bar sits on its roof, not at the corner of its bounding box
+      ctx.fillStyle = "rgba(8,10,20,.75)"; ctx.fillRect(bx + o.x, by + o.y, bw, 4);
+      ctx.fillStyle = h.sat > .6 ? "#7ed39a" : h.sat > .3 ? "#f1c453" : "#ff9d8f"; ctx.fillRect(bx + .5 + o.x, by + .5 + o.y, (bw - 1) * h.sat, 3);
     }
   }
   for (const s of slots) {
