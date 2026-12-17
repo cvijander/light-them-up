@@ -456,7 +456,7 @@ function drawTrees(c, trees) {
 function drawBgMap(c) {
   let s2 = 3; const r2 = () => { s2 = (s2 * 9301 + 49297) % 233280; return s2 / 233280; };
   for (let i = 0; i < 900; i++) { c.fillStyle = r2() > .5 ? "rgba(60,90,60,.25)" : "rgba(0,0,0,.25)"; c.fillRect(r2() * W, r2() * H, 2, 2); }
-  for (const [t, f] of MAP.green) { c.fillStyle = t ? "#24503a" : "#1f3b24"; polyPath(c, f); c.fill(); }
+  for (const [t, f] of MAP.green) { c.fillStyle = t === 2 ? "#3a3d46" : t ? "#24503a" : "#1f3b24"; polyPath(c, f); c.fill(); }
   { const trees = []; for (const p of PARKS) { let s3 = 11; const r3 = () => { s3 = (s3 * 9301 + 49297) % 233280; return s3 / 233280; };
     for (let i = 0; i < 40; i++) { const tx = p.x0 + r3() * (p.x1 - p.x0), ty = p.y0 + r3() * (p.y1 - p.y0), tr = 8 + r3() * 7; if (!ptIn(tx, ty, p.f) || onRoad(tx, ty, tr) || [MAP.depot, MAP.gen].some(r => r && inRect(tx, ty, [r[0] - tr, r[1] - tr, r[2] + 2 * tr, r[3] + 2 * tr]))) continue; trees.push([tx, ty, tr]); } }
     drawTrees(c, trees); }
@@ -1553,10 +1553,10 @@ function drawQ() {
   $("qinfo").textContent = (na ? Tx`Automatizovano ${na} od ${BQ.q.length} kvartova. Donose +${Object.values(m.auto).reduce((a, b) => a + b, 0)} $ svake zore. ` : "") + Tx`${partName(QPART)}: ${G.qs.length} kvartova sa pravim ulicama. ★ = prava mesta (škola, crkva, pijaca...). ` + (G.qs.some(q => m.started.includes(q.id) || m.auto[q.id]) ? Tx("Kad osvetliš 90% ulica, automatizuj kvart i otvaraju se susedni.") : Tx("Dodirni kvart odakle krećeš."));
 }
 // ---------- Your own town: turn OpenStreetMap data (Overpass JSON, "out geom") into playable quarters, like Borča ----------
-const CITY_V = 2;   // town data version: 2 = real building levels/colours, rows of houses kept together, more road types. An older download is fetched again
+const CITY_V = 3;   // town data version: 2 = real building levels/colours, rows of houses kept together, more road types; 3 = pedestrian streets are streets, squares paved, no sidewalk lines. An older download is fetched again
 const CITY = (() => {
   const QW = 620, QH = 1000, KQ = 3, STW_ = [16, 34, 38, 44], NX = 3, NY = 3, PAD = 70;
-  const ROADC = {trunk:3, primary:3, primary_link:2, secondary:3, secondary_link:2, tertiary:2, tertiary_link:2, trunk_link:2, residential:1, unclassified:1, living_street:1, road:1, service:0};
+  const ROADC = {trunk:3, primary:3, primary_link:2, secondary:3, secondary_link:2, tertiary:2, tertiary_link:2, trunk_link:2, motorway:3, motorway_link:2, busway:1, pedestrian:1, residential:1, unclassified:1, living_street:1, road:1, service:0};
   const TY = {school:"skola", place_of_worship:"crkva", marketplace:"pijaca", library:"biblioteka", kindergarten:"vrtic", clinic:"dom zdravlja", doctors:"dom zdravlja", police:"policija"};
   const DEF = {skola:"Škola", crkva:"Crkva", pijaca:"Pijaca", biblioteka:"Biblioteka", vrtic:"Vrtić", "dom zdravlja":"Dom zdravlja", policija:"Policija"};
   const CYR = "абвгдђежзијклљмнњопрстћуфхцчџшАБВГДЂЕЖЗИЈКЛЉМНЊОПРСТЋУФХЦЧЏШ", LAT = "a b v g d đ e ž z i j k l lj m n nj o p r s t ć u f h c č dž š A B V G D Đ E Ž Z I J K L Lj M N Nj O P R S T Ć U F H C Č Dž Š".split(" ");
@@ -1587,8 +1587,9 @@ const CITY = (() => {
       if (t.amenity && TY[t.amenity]) { const pts = e.type === "node" ? [P(e.lat, e.lon)] : (e.geometry || []).filter(Boolean).map(g => P(g.lat, g.lon)); if (pts.length) { const ty = TY[t.amenity]; lms.push([ty, lat_(t.name) || DEF[ty], pts]); } }
       if (e.type !== "way" || !e.geometry || e.geometry.length < 2) continue;
       const pts = e.geometry.filter(Boolean).map(g => P(g.lat, g.lon)), h = t.highway;
+      if (h === "pedestrian" && t.area === "yes") { green.push([2, pts]); continue; }   // a paved square (Leicester Square): drawn as pavement
       if (h in ROADC) { if (h === "service" && (t.service === "parking_aisle" || t.service === "driveway")) continue; roads.push([ROADC[h], lat_(t.name || ""), e.nodes.filter(id => NODE.has(id))]); }
-      else if (h === "footway" || h === "path" || h === "pedestrian") foot.push(pts);
+      else if (h === "footway" || h === "path" || h === "steps") { if (!["sidewalk", "crossing", "traffic_island"].includes(t.footway)) foot.push(pts); }   // big cities map every sidewalk as its own line: those only made dashed clutter beside the streets
       else if (t.building) {
         let p = pts; if (p.length > 1 && p[0][0] === p[p.length - 1][0] && p[0][1] === p[p.length - 1][1]) p = p.slice(0, -1);
         const out = [p[0]]; for (const q of p.slice(1)) if (Math.abs(q[0] - out[out.length - 1][0]) + Math.abs(q[1] - out[out.length - 1][1]) >= 2) out.push(q);
@@ -1606,11 +1607,12 @@ const CITY = (() => {
       const used = new Map(), NO = [], ni = k => { if (!used.has(k)) { used.set(k, NO.length); NO.push(L(NODE.get(k))); } return used.get(k); };
       const R = [], names = new Map();
       for (const [cl, name, ids] of roads) {
-        let seg = [], prev = null;
-        for (const k of ids) {
-          if (inwin(L(NODE.get(k)))) { if (!seg.length && prev !== null) seg.push(prev); seg.push(k); }
-          else if (seg.length) { seg.push(k); if (seg.length >= 2) R.push([cl, name, seg.map(ni)]); seg = []; }
-          prev = k;
+        let seg = [];   // keep every piece whose line crosses the window, even when both its ends are outside (a long straight street with few nodes)
+        const cross = (p, q) => { if (inwin(p) || inwin(q)) return true; const x0 = -M, y0 = -M, x1 = QW + M, y1 = QH + M; if (Math.max(p[0], q[0]) < x0 || Math.min(p[0], q[0]) > x1 || Math.max(p[1], q[1]) < y0 || Math.min(p[1], q[1]) > y1) return false;
+          for (let k = 1; k < 40; k++) if (inwin([p[0] + (q[0] - p[0]) * k / 40, p[1] + (q[1] - p[1]) * k / 40])) return true; return false; };
+        for (let n = 1; n < ids.length; n++) {
+          if (cross(L(NODE.get(ids[n - 1])), L(NODE.get(ids[n])))) { if (!seg.length) seg.push(ids[n - 1]); seg.push(ids[n]); }
+          else if (seg.length) { R.push([cl, name, seg.map(ni)]); seg = []; }
         }
         if (seg.length >= 2) R.push([cl, name, seg.map(ni)]);
       }
@@ -2062,7 +2064,7 @@ async function cityLoad(lat, lon, name, cc) {
   try {
     const key = CDB.key(lat, lon), hit = await CDB.get(key);
     let q = hit && hit.q && hit.q[0] && hit.q[0].v >= CITY_V ? hit.q : null;
-    const stale = !!(hit && hit.q && !q);   // downloaded with an older version: fetch it again (its quarters change, so its old progress can't be kept)
+    let stale = !!(hit && hit.q && !q);   // downloaded with an older version: fetch it again (its quarters change, so its old progress can't be kept)
     if (!q) {
     say(Tx`Preuzimam ulice za „${name}"… (do pola minuta)`);
     let data = null;
@@ -2077,10 +2079,13 @@ async function cityLoad(lat, lon, name, cc) {
       try { data = await Promise.any(CITY_HOSTS.map((h, k) => one(h, acs[k]))); acs.forEach(a => a.abort()); } catch (e) {}
       finally { clearInterval(tick); clearTimeout(kill); }
     }
-    if (!data) { say(Tx`Mapa ne može da se preuzme: ${why}. Probaj ponovo za minut.`); return; }
+    if (!data && stale) { q = hit.q; stale = false; }   // the map servers are down: play the copy downloaded before (the new look comes next time)
+    else if (!data) { say(Tx`Mapa ne može da se preuzme: ${why}. Probaj ponovo za minut.`); return; }
+    else {
     say(Tx("Pravim kvartove…")); await new Promise(r => setTimeout(r, 50));
     q = CITY.build(data.elements || [], lat, lon, BQ0.q.length, 1000);
     if (!q.length) { say(Tx("Ovde nema dovoljno ulica za igru. Probaj centar mesta ili neki gušći deo.")); return; }
+    }
     }
     const base = BQ0.q.length; CDB.put({key, name, lat, lon, cc, q, t:Date.now()}); RECS_ADD_CITY(name);
     const PK = "lightThemUp.prog.", same = CITYD && CDB.key(CITYD.lat, CITYD.lon) === key;
