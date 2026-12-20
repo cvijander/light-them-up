@@ -816,7 +816,7 @@ function wallWins(h, z) {
     const nx = dy / L * sg, ny = -dx / L * sg, sn = proj(nx, ny);   // outward normal
     if (sn.y < .12) continue;   // turned away from the viewer (or edge-on): hidden
     const m = Math.floor((L - 4) / 12), pad = (L - m * 12) / 2;
-    for (let f = 0; f < fl; f++) for (let c = 0; c < m; c++) out.push({ax, ay, ux:dx / L, uy:dy / L, u:pad + c * 12 + 4, du:4, t:(f + .28) / fl, dt:.42 / fl, r:hrand(h, 40 + out.length)});
+    for (let f = 0; f < fl; f++) for (let c = 0; c < m; c++) out.push({ax, ay, ux:dx / L, uy:dy / L, u:pad + c * 12 + 4, du:4, t:(f + .2) / fl, dt:.58 / fl, r:hrand(h, 40 + out.length)});
   }
   return (h.ww = out.slice(0, 36));
 }
@@ -1442,17 +1442,24 @@ document.addEventListener("pointermove", e => {
     ghost = document.createElement("div"); ghost.className = "ghost-lamp"; ghost.style.setProperty("--c", FIXTURES[pal.f].css); document.body.appendChild(ghost);
   }
   ghost.style.left = e.clientX + "px"; ghost.style.top = (e.clientY - 34) + "px";   // a bit above the finger so it stays visible
-  const cx = e.clientX, cy = e.clientY - 34, cc = scr2cv(cx, cy), r = cc.r;
+  palXY = {x:e.clientX, y:e.clientY}; if (!palRaf) palRaf = requestAnimationFrame(palStep);   // the spot is looked up at most once a frame: a phone sends many more moves than it can work out, and they piled up (the lamp lagged behind the finger)
+});
+let palXY = null, palRaf = 0, palKey = "";
+function palStep() {
+  palRaf = 0; if (!pal || !palXY) return;
+  const cx = palXY.x, cy = palXY.y - 34, cc = scr2cv(cx, cy), r = cc.r;
   const pd = S.pending;
-  if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) { if (pd && !pd.lamp && !pd.job) setSlotPos(pd, pd.bx, pd.by); S.pending = null; msg(Tx("Prevuci svetiljku na mapu, pored ulice ili u park.")); return; }
+  if (cx < r.left || cx > r.right || cy < r.top || cy > r.bottom) { if (pd && !pd.lamp && !pd.job) setSlotPos(pd, pd.bx, pd.by); S.pending = null; palKey = ""; msg(Tx("Prevuci svetiljku na mapu, pored ulice ili u park.")); return; }
   const p = toWorld({clientX:cx, clientY:cy}), sp = palSpot(p);
   if (sp !== pd && pd && !pd.lamp && !pd.job) setSlotPos(pd, pd.bx, pd.by);
-  if (!sp) { S.pending = null; msg(lanternTool() ? Tx("Ovde ne može. Fenjer ide pored ulice, u park ili u dvorište između zgrada, ne preblizu druge lampe.") : MAP ? Tx("Ovde ne može: to su kuće i dvorišta. Lampa ide samo pored ulice ili u park, i samo se oni broje u Svetlo %.") : Tx("Ovde ne može: lampa ide pored ulice ili u park, ne preblizu druge lampe."), true); return; }
+  if (!sp) { S.pending = null; palKey = ""; msg(lanternTool() ? Tx("Ovde ne može. Fenjer ide pored ulice, u park ili u dvorište između zgrada, ne preblizu druge lampe.") : MAP ? Tx("Ovde ne može: to su kuće i dvorišta. Lampa ide samo pored ulice ili u park, i samo se oni broje u Svetlo %.") : Tx("Ovde ne može: lampa ide pored ulice ili u park, ne preblizu druge lampe."), true); return; }
   S.pending = sp; S.sel = sp; if (!sp.lamp && sp !== tmp) moveSlot(sp, p.x, p.y);
+  const key = sp.id + ":" + Math.round(sp.x) + ":" + Math.round(sp.y) + ":" + pal.f; if (key === palKey) return; palKey = key;   // same spot as last time: the note under the map is already right
   const [mood, why] = moodOf(sp, toolModel()); msg(sp.lamp ? Tx`Pusti ovde: menjaš ${sp.lamp.m.f.name} za ${FIXTURES[pal.f].name}. ${why}` : Tx`Pusti ovde: +${coverGain(sp, toolModel())}% svetla. ${why}`, mood < 0);
-});
+}
 const palEnd = e => {
-  if (!pal) return; const was = pal; pal = null;
+  if (!pal) return; if (palRaf) { cancelAnimationFrame(palRaf); palRaf = 0; if (e.type !== "pointercancel") palStep(); }   // the last move still counts
+  const was = pal; pal = null; palKey = "";
   if (!was.moved) return;
   palDone = true; setTimeout(() => { palDone = false; }, 60);
   if (ghost) { ghost.remove(); ghost = null; }
