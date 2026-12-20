@@ -2164,7 +2164,8 @@ async function cityLoad(lat, lon, name, cc) {
 }
 $("cityGo").onclick = async () => {
   const v = $("cityQ").value.trim(); if (!v) { $("cityMsg").textContent = Tx("Upiši ime mesta."); return; }
-  $("cityMsg").textContent = Tx("Tražim mesto…");
+  $("cityQ").blur(); $("cityMsg").textContent = Tx("Tražim mesto…");   // close the phone keyboard so the answer below is visible
+  const seeMsg = () => $("cityMsg").scrollIntoView({block:"nearest"}); seeMsg();
   const short = x => (x.display_name || v).split(",").slice(0, 2).map(t => t.trim()).join(", ").slice(0, 40);
   const pick = x => cityLoad(+x.lat, +x.lon, short(x), ((x.address || {}).country_code || "").toLowerCase());
   try {
@@ -2175,6 +2176,7 @@ $("cityGo").onclick = async () => {
     // several places with that name: let the player choose the right one
     const box = $("cityMsg"); box.textContent = Tx("Našao sam više mesta. Koje je tvoje?");
     for (const x of a) { const b = document.createElement("button"); b.type = "button"; b.className = "ghost city-pick"; b.textContent = x.display_name.split(",").slice(0, 4).map(t => t.trim()).join(", "); b.onclick = () => pick(x); box.appendChild(b); }
+    seeMsg();
   } catch (e) { $("cityMsg").textContent = Tx("Pretraga ne radi bez interneta."); }
 };
 cityRecent(); recShow();
