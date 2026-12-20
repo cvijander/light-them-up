@@ -745,7 +745,7 @@ let osW = 1, osH = 1;   // stage size, css px
 function layoutTilt() {
   const st = cv.parentElement; osW = Math.max(1, st.clientWidth); osH = Math.max(1, st.clientHeight);
   cv.style.width = osW + "px"; cv.style.height = osH + "px";
-  const dpr = Math.min(2, window.devicePixelRatio || 1); ocv.width = Math.round(osW * dpr); ocv.height = Math.round(osH * dpr);
+  const dpr = Math.min(2, window.devicePixelRatio || 1), ow = Math.round(osW * dpr), oh = Math.round(osH * dpr); if (ocv.width !== ow) ocv.width = ow; if (ocv.height !== oh) ocv.height = oh;   // setting a canvas size, even the same one, wipes and reallocates it
 }
 const stRect = () => { const st = cv.parentElement, r = st.getBoundingClientRect(); return {left:r.left + st.clientLeft, top:r.top + st.clientTop, right:r.left + st.clientLeft + osW, bottom:r.top + st.clientTop + osH}; };   // inside the border
 function scr2cv(cx, cy) { const r = stRect(); return {u:cx - r.left, v:cy - r.top, r}; }   // screen -> css px on the map canvas
@@ -1358,7 +1358,7 @@ cv.addEventListener("contextmenu", e => { e.preventDefault(); setTool(null); });
 const $ = id => document.getElementById(id);
 const esc = t => String(t).replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"})[c]);   // text from outside (town names from a search or a shared link) before it goes into innerHTML
 const toolsEl = $("tools");
-const shopClose = () => { if (document.body.classList.contains("shop-open")) setTimeout(() => setShop(false), 200); };
+const shopClose = () => { if (document.body.classList.contains("shop-open")) setTimeout(() => setShop(false), 80); };
 const grp = (cls, text) => { const d = document.createElement("div"); d.className = "grp " + cls; d.textContent = text; toolsEl.appendChild(d); };
 grp("g1", Tx("Nova svetiljka"));
 for (const F of Object.values(FIXTURES)) {
@@ -4755,6 +4755,7 @@ let lastVH = 0;
 // The map takes all the free space: on a phone the full width, on a computer the whole window next to the shop.
 // When the screen is smaller than the map you scroll it with a finger or the mouse; zoomed out, the town's outskirts show around it.
 function fitStage() {
+  if (mq.matches && document.body.classList.contains("shop-open")) return;   // phone: the shop is a sheet over the map; the bar under the map leaves the layout, but the map keeps its size (a resize rebuilt every canvas and lagged each shop tap)
   let aw = wrapEl.clientWidth, ah;
   if (mq.matches) { wrapEl.style.height = ""; ah = wrapEl.getBoundingClientRect().height; }
   else { wrapEl.style.height = ""; ah = wrapEl.getBoundingClientRect().height; }
@@ -4769,6 +4770,7 @@ function setShop(open) {
   document.body.classList.toggle("shop-open", open);
   if (open) { shopPaused = S.started && !S.paused; if (shopPaused) S.paused = true; }
   else if (shopPaused) { S.paused = false; shopPaused = false; }
+  if (!open) fitStage();   // the screen may have turned while the shop was open
   setPauseLabel();
 }
 const setSide = off => { document.body.classList.toggle("side-off", off); try { localStorage.setItem("lightThemUp.sideOff", off ? "1" : ""); } catch (e) {} };
