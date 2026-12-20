@@ -769,6 +769,9 @@ function resize() {
   sc = cv.width / pbox().w; fixView(); drawBg();
 }
 let rsP = false; new ResizeObserver(() => { if (rsP) return; rsP = true; requestAnimationFrame(() => { rsP = false; if (cv.offsetWidth !== cssW || cv.offsetHeight !== cssH) resize(); }); }).observe(cv);   // at most once a frame, only for a real size change
+// A phone short on graphics memory can throw away a canvas (it turns black). Chrome then gives it back empty: draw the map picture again.
+for (const c of [cv, bg, dark, ocv]) c.addEventListener("contextrestored", () => drawBg());
+document.addEventListener("visibilitychange", () => { if (!document.hidden) drawBg(); });   // back from another app: Android may have dropped the canvases
 const VSH = () => pbox().w * cssH / cssW;   // projected units visible top to bottom at VZ = 1
 // A little 3D: buildings stand up. Each house keeps its spot on the ground; its roof is drawn BZ units higher and a front wall fills the gap.
 const BZ = h => (!h ? 8 : h.fac ? 16 : h.plot ? 11 : h.poly && h.lv ? cl2(5 + h.lv * 3.4, 8, 60) : h.poly ? (h.k === 2 && MAP.style === "tow" ? 22 + (h.id % 3) * 3 : h.w * h.h > 1400 ? 16 : 11) : facade(h).kind === "flat" ? 19 : 14) * (ISO ? 1.5 : 1);
