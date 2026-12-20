@@ -813,7 +813,8 @@ function wallWins(h, z) {
   const sg = A2 > 0 ? 1 : -1, fl = cl2(h.lv || Math.round(z / (3.4 * (ISO ? 1.5 : 1))) || 1, 1, 6), out = [];
   for (let i = 0; i < n; i++) {
     const j = (i + 1) % n, ax = P[2 * i], ay = P[2 * i + 1], dx = P[2 * j] - ax, dy = P[2 * j + 1] - ay, L = Math.hypot(dx, dy); if (L < 12) continue;
-    const nx = dy / L * sg, ny = -dx / L * sg, sn = proj(nx, ny);   // outward normal if (sn.y < .12) continue;   // turned away from the viewer (or edge-on): hidden
+    const nx = dy / L * sg, ny = -dx / L * sg, sn = proj(nx, ny);   // outward normal
+    if (sn.y < .12) continue;   // turned away from the viewer (or edge-on): hidden
     const m = Math.floor((L - 4) / 12), pad = (L - m * 12) / 2;
     for (let f = 0; f < fl; f++) for (let c = 0; c < m; c++) out.push({ax, ay, ux:dx / L, uy:dy / L, u:pad + c * 12 + 4, du:4, t:(f + .28) / fl, dt:.42 / fl, r:hrand(h, 40 + out.length)});
   }
