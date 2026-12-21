@@ -168,7 +168,7 @@ const wageOf = () => (vans.length - 1) * 20 + S.speedLv * 10 + mgrLvSum() * MGR_
 
 const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, firmUp:{}, firmHouse:{}, rival:null, rivals:{}, rivalHouse:{}, rushT:null, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
   order:0, scared:0, broken:0, flashCd:0, spawnT:10, used:0, inc:0, cover:0, coverT:0, goal:0, banner:null,
-  night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
+  night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, xmas:0, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
 const S = DEFAULTS();
 let thieves = [], traffic = [], peds = [];
 const CARS = [{x:119, y:228, v:1, col:"#8a2f2f"}, {x:291, y:625, v:1, col:"#2f5a8a"}, {x:539, y:262, v:1, col:"#c9c9c9"}, {x:200, y:109, v:0, col:"#3d7a4a"}, {x:405, y:321, v:0, col:"#b88a2f"}, {x:240, y:609, v:0, col:"#5a3d7a"}];   // parked at the kerb, half on the sidewalk, clear of the traffic lanes
@@ -652,7 +652,7 @@ let NOSAVE = false;   // set when this town was just parked, so a reload cannot 
 function save() {
   if (!S.started || NOSAVE) return;
   try {
-    const keys = ["money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT"];
+    const keys = ["money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","xmas","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT"];
     const d = {v:3, at:Date.now(), zones, dyn:slots.slice(BASE_N).filter(s => s !== tmp).map(s => ({x:s.bx, y:s.by, rx:s.rx, ry:s.ry, axis:s.axis, sg:s.sg, side:s.side})), S:Object.fromEntries(keys.map(k => [k, S[k]])), vans:vans.length,
       lamps:slots.filter(s => s.lamp).map(s => ({id:s.id, x:s.x, y:s.y, m:s.lamp.m.id, life:s.lamp.life, hp:s.lamp.hp, state:s.lamp.state, order:s.lamp.order, sensor:!!s.lamp.sensor, glass:!!s.lamp.glass})),
       jobs:jobs.map(j => ({id:j.slot.id, type:j.type, m:j.m.id, wb:!!j.wb})), sat:houses.map(h => Math.round(h.sat * 100)), gr:houses.map(h => h.gr || 0)};
@@ -1546,6 +1546,8 @@ $("gwOk").onclick = () => genWarnClose(false); $("gwShop").onclick = () => { if 
 $("upTrafo").onclick = () => { const c = TRAFO_COST[S.trafo || 0]; if (S.genLv >= 3 && c && S.money >= c) { S.money -= c; S.led.buy += c; S.trafo = (S.trafo || 0) + 1; SFX.buy(); msg(Tx`Nova trafostanica: kapacitet je sada ${genCap()}.`); save(); } };
 $("upSolar").onclick = () => { if (S.unlocked && !S.solar && S.money >= SOLAR_COST) { S.money -= SOLAR_COST; S.led.buy += SOLAR_COST; S.solar = true; SFX.buy(); msg(Tx`Solarni paneli: kapacitet ${genCap()}, struja 30% jeftinija.`); save(); } };
 $("upGuard").onclick = () => { if (!S.guard && S.money >= GUARD_COST) { S.money -= GUARD_COST; S.led.buy += GUARD_COST; S.guard = true; SFX.buy(); msg(Tx("Čuvar generatora: ograda i čuvar hvataju diverzanta pre nego što ugasi struju.")); save(); } };
+$("upXmas").onclick = () => { const c = xmasCost(); if (!xmasNow() || xmasBought() || S.money < c) return; S.money -= c; S.led.buy += c; S.xmas = xmasSeason(); SFX.buy();
+  colGive("garland", true); colSync(); xmasOn = true; msg(Tx("Novogodišnji ukrasi su postavljeni! Stanari su srećniji i plaćaju 10% više do 15. januara.")); save(); };
 $("upUps").onclick = () => { if (!S.ups && S.money >= UPS_COST) { S.money -= UPS_COST; S.led.buy += UPS_COST; S.ups = true; S.upsCharge = UPS_SEC; SFX.buy(); msg(Tx`UPS baterija: kad generator stane, svetla rade još ${UPS_SEC} sekundi.`); save(); } };
 $("upSvcBulb").onclick = () => { const i = SVC_OPTS.indexOf(S.svcBulb || "auto"); S.svcBulb = SVC_OPTS[(i + 1) % SVC_OPTS.length]; SFX.click();
   msg(S.svcBulb === "auto" ? Tx("Servis stavlja istu sijalicu, a kad je generator preko 85% stavlja štedljivu.") : S.svcBulb === "same" ? Tx("Servis stavlja istu sijalicu kakva je bila.") : Tx`Servis od sada stavlja sijalicu: ${BULBS[S.svcBulb].name} (struja ${BULBS[S.svcBulb].power}).`); updateUI(); save(); };
@@ -1956,6 +1958,11 @@ const LOOKS = {   // [value, name, medal that unlocks it]
   van:[["", Tx("Bela"), ""], ["#d94141", Tx("Crvena"), "thief10"], ["#2f6fd6", Tx("Plava"), "night10"], ["#2e9e5b", Tx("Zelena"), "hood25"], ["#f1b434", Tx("Zlatna"), "auto1"], ["#23262e", Tx("Crna"), "night50"], ["#e8772e", Tx("Narandžasta"), "boss1"]],
   cap:[["", Tx("Tamna"), ""], ["#d4a72c", Tx("Zlatna"), "cover100"], ["#c0392b", Tx("Crvena"), "hood100"], ["#2a9d8f", Tx("Tirkizna"), "rep75"], ["#8e5cd6", Tx("Ljubičasta"), "lv2"], ["#c8ccd4", Tx("Srebrna"), "sab1"]],
 };
+// New Year decorations from the Shop (Borko, 2026-12-21): only in the holiday season (15 Dec – 15 Jan), bought once per season.
+// Garlands on every lamp + lights on the roofs; residents get happy faster and pay 10% more at night.
+const xmasSeason = () => { const d = new Date(); return d.getMonth() === 11 ? d.getFullYear() : d.getFullYear() - 1; };
+const xmasBought = () => xmasNow() && S.xmas === xmasSeason();
+const xmasCost = () => Math.round((120 + 4 * slots.filter(s => s.lamp).length) / 10) * 10;
 const xmasNow = () => { const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(); return md >= 1215 || md <= 115; };
 function achGet() { let d = null; try { d = JSON.parse(localStorage.getItem(ACH_KEY) || "null"); } catch (e) {} return Object.assign({got:{}, seen:true}, d && typeof d === "object" ? d : {}); }
 let LOOK = (() => { try { return Object.assign({van:"", cap:"", lights:false}, JSON.parse(localStorage.getItem(LOOK_KEY) || "{}")); } catch (e) { return {van:"", cap:"", lights:false}; } })();
@@ -1973,7 +1980,7 @@ function achCheck() {
   goalsDot();
 }
 let achT = 0, xmasOn = false;
-function achTick(dt) { achT -= dt; if (achT > 0) return; achT = 4; xmasOn = LOOK.lights && lightsOpen(); if (S.started && !tut) achCheck(); }   // no medal banners during the tutorial
+function achTick(dt) { achT -= dt; if (achT > 0) return; achT = 4; xmasOn = LOOK.lights && lightsOpen() || xmasBought(); if (S.started && !tut) achCheck(); }   // no medal banners during the tutorial
 function drawMedals() {
   const d = achGet(), n = Object.keys(d.got).length; d.seen = true; try { localStorage.setItem(ACH_KEY, JSON.stringify(d)); } catch (e) {}
   return `<div class="gl-gift"><span>${Tx`Medalje: ${n} od ${ACH.length}`}</span></div><div class="md-grid">` +
@@ -1992,7 +1999,7 @@ function drawLooks() {
 $("glBody").addEventListener("click", e => {
   const b = e.target.closest(".lk"); if (!b || b.disabled) return; const k = b.dataset.k;
   if (k === "lights") LOOK.lights = !LOOK.lights; else if (lookFree(k, b.dataset.v)) LOOK[k] = b.dataset.v;
-  lookSave(); xmasOn = LOOK.lights && lightsOpen(); SFX.click(); goalsDraw();
+  lookSave(); xmasOn = LOOK.lights && lightsOpen() || xmasBought(); SFX.click(); goalsDraw();
 });
 // ---------- Collection: rare decorations for the lamp posts, earned in the harder late game (kept for all games) ----------
 const COLL_KEY = "lightThemUp.coll";
@@ -2002,13 +2009,13 @@ const COLL = [   // [id, name, how to get it]
   ["star", Tx("Zvezde na stubovima"), Tx("Preživi Veliku noć.")],
   ["flowers", Tx("Cveće na stubovima"), Tx("Od 4. noći završi noć sa bar 90% svetla.")],
   ["halo", Tx("Mesečev sjaj"), Tx("Prođi tešku noć (od 6.) bez ijedne razbijene lampe.")],
-  ["garland", Tx("Novogodišnje girlande"), Tx("Dočekaj zoru u decembru ili januaru, ili osvetli kvart za praznik.")],
+  ["garland", Tx("Novogodišnje girlande"), Tx("Kupi Novogodišnje ukrase u Prodavnici (od 15. decembra do 15. januara).")],
   ["bow", Tx("Crvene mašne"), Tx("Dočekaj 10. zoru u jednoj igri.")],
   ["gold", Tx("Zlatni stubovi"), Tx("Skupi svih ostalih 7 ukrasa.")],
 ];
 const colGet = () => { try { const d = JSON.parse(localStorage.getItem(COLL_KEY) || "null"); return Object.assign({got:{}, off:{}}, d && typeof d === "object" ? d : {}); } catch (e) { return {got:{}, off:{}}; } };
 let COLL_ON = null;   // the decorations drawn right now, {id:true}, or null when there are none
-const colSync = () => { const d = colGet(), o = {}; for (const id in d.got) if (!d.off[id]) o[id] = true; COLL_ON = Object.keys(o).length ? o : null; };
+const colSync = () => { const d = colGet(), o = {}; for (const id in d.got) if (!d.off[id]) o[id] = true; if (o.garland && !xmasBought()) delete o.garland; COLL_ON = Object.keys(o).length ? o : null; };
 colSync();
 function colGive(id, quiet) {   // returns the name when the piece is new
   const d = colGet(); if (d.got[id]) return ""; d.got[id] = Date.now(); delete d.off[id];
@@ -2053,7 +2060,6 @@ function dawnExtra(net) {   // records and collection pieces on the dawn card
   if (many && lit != null && lit >= 90 && S.night >= 4) got.push("flowers");
   if (many && S.night >= HARD_FROM && S.nst && !S.nst.smashed) got.push("halo");
   if (S.night >= 10) got.push("bow");
-  if (xmasNow() || achGet().got.holi || r0.holi) got.push("garland");
   for (const id of got) { const nm = colGive(id, true); if (nm) n.push(Tx`Nov ukras za kolekciju: ${nm}! Pogledaj ga pod peharom.`); }
 }
 // ---------- City table: the best result in every town played on this device (no server, so it is a personal table) ----------
@@ -2353,7 +2359,7 @@ let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => { if (document.hidden) { hiddenAt = Date.now(); save(); if (S.started && !S.paused) $("btnPause").click(); } else if (hiddenAt && S.started) { const t = hiddenAt; hiddenAt = 0; awayReport(t); } });
 window.addEventListener("pagehide", save);
 
-const UP_ICO = {upCrane:"crane", upArmor:"armor", upInd:"factory", upCen:"center", upHeat:"heat", upFixAll:"fixall", upSensor:"sensor", upGlass:"glass", upDispatch:"dispatch", upSvcBulb:"fixall", upMgr:"wrench", upAds:"bolt", upMarket:"center", upContract:"tender", upPbox:"bolt", upHomes:"plot", upProj:"sun", upLoan:"bank", upTender:"tender", upGen:"gen", upTrafo:"bolt", upSolar:"sun", upUps:"ups", upGuard:"armor", upGenFix:"wrench", upVan:"van", upSpeed:"van", upPlot:"plot"};
+const UP_ICO = {upCrane:"crane", upArmor:"armor", upInd:"factory", upCen:"center", upHeat:"heat", upFixAll:"fixall", upSensor:"sensor", upGlass:"glass", upDispatch:"dispatch", upSvcBulb:"fixall", upMgr:"wrench", upAds:"bolt", upMarket:"center", upContract:"tender", upPbox:"bolt", upHomes:"plot", upProj:"sun", upLoan:"bank", upTender:"tender", upGen:"gen", upTrafo:"bolt", upSolar:"sun", upXmas:"star", upUps:"ups", upGuard:"armor", upGenFix:"wrench", upVan:"van", upSpeed:"van", upPlot:"plot"};
 const setH = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };   // rewrite a button only when its text changes: a rewrite in the middle of a tap swallowed the click on the phone
 const fmtK = v => v >= 1e6 ? +(v / 1e6).toFixed(2) + "M" : v >= 1e4 ? +(v / 1e3).toFixed(1) + "k" : v;
 function setUp(el, title, desc, cost) {
@@ -2407,6 +2413,9 @@ function updateUI() {
   setUp($("upSolar"), Tx("Solarni paneli"), S.unlocked ? Tx`+${SOLAR_CAP} struje i 30% jeftinija struja` : Tx("Posle kupovine starog kvarta"), S.unlocked && !S.solar ? SOLAR_COST : null);
   if (!S.unlocked) $("upSolar").querySelector("span:last-child").textContent = Tx("Zaključano");
   setUp($("upGuard"), Tx("Čuvar generatora"), S.guard ? Tx("Ograda i čuvar hvataju diverzante") : Tx("Ograda i čuvar: diverzant ne stigne da ugasi generator"), S.guard ? null : GUARD_COST); $("upGuard").hidden = !S.guard && S.night < HARD_FROM;
+  $("upXmas").hidden = !xmasNow();
+  if (xmasNow()) setUp($("upXmas"), Tx("Novogodišnji ukrasi"), xmasBought() ? Tx("Postavljeni: girlande na lampama i lampice na krovovima. Stanari su srećniji, noću +10% para.") : Tx("Girlande na svim lampama i lampice na krovovima. Stanari brže postaju srećni i plaćaju 10% više do 15. januara."), xmasBought() ? null : xmasCost());
+  if (xmasBought()) $("upXmas").querySelector("span:last-child").textContent = Tx("Kupljeno");
   setUp($("upUps"), Tx("UPS baterija"), S.ups ? Tx`Drži svetla ${UPS_SEC}s kad generator stane. Puni se danju` : Tx`Kad generator štucne ili osigurač iskoči, drži svetla još ${UPS_SEC}s`, S.ups ? null : UPS_COST);
   { const id = S.svcBulb || "auto", B = BULBS[id];
     setUp($("upSvcBulb"), Tx("Servis stavlja"), id === "auto" ? Tx("Istu sijalicu, a štedljivu kad je generator preko 85%. Dodirni da promeniš") : id === "same" ? Tx("Istu sijalicu kakva je bila. Dodirni da promeniš") : Tx`${B.name}: struja ${B.power}, vek ${B.life}s. Dodirni da promeniš`, 0);
@@ -2612,7 +2621,7 @@ function step(dt) {
     h.mood = best; h.lit = best > -2 && S.phase === "night" ? 1 : 0;
     if (S.phase === "night") {
       const target = best > 0 ? 1 : best === 0 ? .7 : best === -1 ? .35 : 0;
-      if (h.lit && h.sat < target) h.sat = Math.min(target, h.sat + SAT_UP * dt);
+      if (h.lit && h.sat < target) h.sat = Math.min(target, h.sat + SAT_UP * (xmasBought() ? 1.6 : 1) * dt);
       else if (!h.lit || h.sat > target) h.sat = Math.max(h.lit ? target : 0, h.sat - SAT_DOWN * dt);
     }
     if (best > -2) { const zk = zoneAt(h.cx, h.cy); val += INCOME_PER_HOUSE * (h.wt || 1) * HOUSE_K * (1 + GR_K * (h.gr || 0)) * (best > 0 ? 1 : best === 0 ? .7 : .35) * (0.5 + h.sat) * tone[h.plot || (MAP && DIST0 === "stari") ? "stari" : "novi"] * (zk ? ZONES2[zk].mult : 1) * (stars() >= 2 ? 1.05 : 1); }
@@ -2622,7 +2631,7 @@ function step(dt) {
   S.sat = n ? satSum / n : 0;
   const active = hoods.filter(h => h.state !== "flee").length;
   if (S.phase === "night") {
-    const pay = Math.max(0, val - active * .2) * (S.ev && S.ev.type === "holiday" ? 1.3 : 1) * PRES.mult * (1 + INV.market.mult * invLv("market")) * projMult() * rivalPayK() * rushK(), fuel = used * FUEL_PER_POWER * (S.solar ? .7 : 1) * (1 - repDiscount()) * (S.tariff || 1);
+    const pay = Math.max(0, val - active * .2) * (S.ev && S.ev.type === "holiday" ? 1.3 : 1) * (xmasBought() ? 1.1 : 1) * PRES.mult * (1 + INV.market.mult * invLv("market")) * projMult() * rivalPayK() * rushK(), fuel = used * FUEL_PER_POWER * (S.solar ? .7 : 1) * (1 - repDiscount()) * (S.tariff || 1);
     S.nightVal += pay * dt / rushK(); S.nightN += dt;   // an event does not raise the day pay
     S.money += pay * dt; S.led.pay += pay * dt; rushGot(pay * dt, rushK());
     S.money = Math.max(0, S.money - fuel * dt); S.led.fuel += fuel * dt;
