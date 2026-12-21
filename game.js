@@ -476,7 +476,7 @@ function drawBgMap(c) {
   c.strokeStyle = "#6b6448"; c.lineWidth = 1.5; c.setLineDash([10, 12]); for (const [cl, , ids] of MAP.roads) if (cl >= 2) line(ids);
   c.setLineDash([3, 4]); c.strokeStyle = "rgba(210,200,170,.3)"; c.lineWidth = 2; for (const f of MAP.foot) { c.beginPath(); c.moveTo(f[0], f[1]); for (let i = 2; i < f.length; i += 2) c.lineTo(f[i], f[i + 1]); c.stroke(); }
   c.setLineDash([12, 8]); c.strokeStyle = "rgba(241,196,83,.35)"; c.lineWidth = 2.5; (MAP.border && MAP.border.length > 4 ? polyPath(c, MAP.border) : c.beginPath()); c.stroke(); c.setLineDash([]);
-  const bz = b => { const h = b.house != null ? houses[b.house] : null; if (h) return BZ(h); if (b.k < 1 || b.A < 150) return 5 * (ISO ? 1.5 : 1); return BZ({id:Math.round(b.cx + b.cy), k:b.k, lv:b.lv, poly:b.f, w:b.x1 - b.x0, h:b.y1 - b.y0}); };   // sheds stay low; real buildings just outside the quarter keep their real height
+  const bz = bldZ;
   c.fillStyle = "rgba(0,0,0,.35)"; for (const b of BLD) { const z = bz(b); for (let k = 0; k <= 1; k += .5) { c.save(); c.translate(SHV.x * z * k, SHV.y * z * k); polyPath(c, b.f); c.fill(); c.restore(); } }   // ground shadows
   for (const b of ISO ? BLD.slice().sort((a, b2) => proj(a.x1, a.y1).y - proj(b2.x1, b2.y1).y) : BLD) {
     const h = b.house != null ? houses[b.house] : null, fac = h && (S.zInd && inRect(h.cx, h.cy, ZONES2.ind.r) || MAP.style === "ind" && h.k === 1 && h.w * h.h > 3000);   // warehouses get the ribbed factory roof
@@ -805,6 +805,7 @@ function winPts(h) {
   const mid = cand.length || out.length ? [...cand, ...out].sort((a, b) => Math.hypot(a[0] - h.cx, a[1] - h.cy) - Math.hypot(b[0] - h.cx, b[1] - h.cy))[0] : [h.cx, h.cy];
   h.bar = mid; return (h.wp = out);
 }
+function bldZ(b) { const h = b.house != null ? houses[b.house] : null; if (h) return BZ(h); if (b.k < 1 || b.A < 150) return 5 * (ISO ? 1.5 : 1); return BZ({id:Math.round(b.cx + b.cy), k:b.k, lv:b.lv, poly:b.f, w:b.x1 - b.x0, h:b.y1 - b.y0}); }   // sheds stay low; real buildings just outside the quarter keep their real height
 // Windows of a real building (any outline): on every wall that faces the viewer, one row per floor, about one window per 12 units of wall.
 // Laid out once per house as fractions (u along the wall, t up the wall), so they follow the wall at any height.
 function wallWins(h, z) {
@@ -818,14 +819,25 @@ function wallWins(h, z) {
     const m = Math.floor((L - 4) / 12), pad = (L - m * 12) / 2;
     for (let f = 0; f < fl; f++) for (let c = 0; c < m; c++) out.push({ax, ay, ux:dx / L, uy:dy / L, u:pad + c * 12 + 4, du:4, t:(f + .2) / fl, dt:.58 / fl, r:hrand(h, 40 + out.length)});
   }
-  return (h.ww = out.slice(0, 36));
+  const ww = out.slice(0, 36); winHide(h, z, ww); return (h.ww = ww);
+}
+// A window is drawn after all the buildings, so it must not show where a building in front of it (or another wing of its own
+// building, around a courtyard) covers that wall: Borko saw windows floating on roofs in Madrid. Checked once per house.
+function winHide(h, z, ws) {
+  const me = BLD.find(b => b.house != null && houses[b.house] === h), key = b => proj(b.x1, b.y1).y, k0 = me ? key(me) : -1e9;
+  const near = BLD.filter(b => b === me || key(b) > k0 && b.x1 + 80 > h.x && b.x0 - 80 < h.x + h.w && b.y1 + 80 > h.y && b.y0 - 80 < h.y + h.h);
+  for (const w of ws) {
+    const tm = w.t + w.dt / 2, x = w.ax + w.ux * (w.u + w.du / 2) + UPV.x * z * tm, y = w.ay + w.uy * (w.u + w.du / 2) + UPV.y * z * tm;
+    w.hid = near.some(b => { const zb = bldZ(b), ks = b === me ? [z] : [0, zb / 2, zb];   // own roof only; a building in front with its whole body
+      return ks.some(k => ptIn(x - UPV.x * k, y - UPV.y * k, b.f)); });
+  }
 }
 function drawWallWins(h, z, o) {
   const ws = wallWins(h, z); if (!ws.length) return;
   const night = h.glow > .05, lim = night ? .12 + .45 * h.sat : .35;
   ctx.fillStyle = night ? `rgba(255,205,110,${.3 + .65 * h.glow})` : S.phase === "day" ? "rgba(150,180,210,.45)" : "rgba(40,50,80,.5)";
   ctx.beginPath();
-  for (const w of ws) { if (w.r >= lim) continue; const x0 = w.ax + w.ux * w.u, y0 = w.ay + w.uy * w.u, x1 = x0 + w.ux * w.du, y1 = y0 + w.uy * w.du, a = w.t, b = w.t + w.dt;
+  for (const w of ws) { if (w.r >= lim || w.hid) continue; const x0 = w.ax + w.ux * w.u, y0 = w.ay + w.uy * w.u, x1 = x0 + w.ux * w.du, y1 = y0 + w.uy * w.du, a = w.t, b = w.t + w.dt;
     ctx.moveTo(x0 + o.x * a, y0 + o.y * a); ctx.lineTo(x1 + o.x * a, y1 + o.y * a); ctx.lineTo(x1 + o.x * b, y1 + o.y * b); ctx.lineTo(x0 + o.x * b, y0 + o.y * b); ctx.closePath(); }
   ctx.fill();
 }
