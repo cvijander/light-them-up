@@ -231,6 +231,7 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:pointer}
 .grp{grid-column:1/-1;font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600;margin-top:2px}
 .tool.cur{border-style:dashed;border-color:var(--c)}
 .tool.fx{touch-action:none}
+body.shop-open .tool.fx{touch-action:pan-y}   /* in the shop sheet the fixture cards are not dragged, so a swipe on them must scroll the shop */
 .ghost-lamp{position:fixed;z-index:60;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;border:2px solid #fff;background:var(--c);box-shadow:0 0 18px var(--c);pointer-events:none;opacity:.9}
 /* Computer: the game fills the whole window. Top bar (logo, buttons, numbers), the map takes everything else, the shop is a panel on the right
    that folds into a slim lamp bar (Prodavnica button). */

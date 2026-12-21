@@ -4778,7 +4778,7 @@ try { if (localStorage.getItem("lightThemUp.sideOff")) document.body.classList.a
 $("btnShop").onclick = () => setShop(true); $("btnShop2").onclick = () => mq.matches ? setShop(true) : setSide(!document.body.classList.contains("side-off"));
 $("btnShopClose").onclick = () => setShop(false);
 $("scrim").onclick = () => setShop(false);
-for (const id of ["upGen", "upGenFix", "upVan", "upSpeed", "upPlot", "upPatrol"]) $(id).addEventListener("click", () => { if (mq.matches) setTimeout(() => setShop(false), 250); });
+for (const id of ["upPlot", "upPatrol"]) $(id).addEventListener("click", () => { if (mq.matches) setTimeout(() => setShop(false), 250); });   // these show something new on the map; a generator, van or speed buy keeps the shop open (Borko: maybe I need something else too)
 setInterval(() => { if (S.started && !S.paused) save(); }, 4000);
 window.__game = {freeSpot, yardOk, PARKS, MSEG, XS, get MAP() { return MAP; }, spawnThief, CARS, get thieves() { return thieves; }, S, slots, houses, FIXTURES, BULBS, ROUTES, combo, computeCover, moodOf, districtTone, step, routeOpen, spawnHood, scare, tapSlot, save, readSave, load,
   view: () => ({VZ, VX, VY, VSH:VSH(), VH:VH(), W, cssW, PW:pbox().w, ISO}), proj, toWorld, cv2scr, scr2cv, setView: (z, x, y) => setView(z, x, y),
