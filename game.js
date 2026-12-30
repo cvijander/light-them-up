@@ -166,7 +166,7 @@ const STAR_PERK = [Tx("Osnovni nivo"), Tx("Stanari plaćaju 5% više"), Tx("Tend
 const TARIFF = 1.4;   // expensive power night: +40%
 const wageOf = () => (vans.length - 1) * 20 + S.speedLv * 10 + mgrLvSum() * MGR_WAGE;   // paid every dawn
 
-const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, firmUp:{}, firmHouse:{}, rival:null, rivals:{}, rivalHouse:{}, rushT:null, ads:[], nar:{offers:[], work:[], t:4, id:1, fresh:0}, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
+const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, firmUp:{}, firmHouse:{}, rival:null, rivals:{}, rivalHouse:{}, rushT:null, ads:[], nar:{offers:[], work:[], t:4, id:1, fresh:0}, gala:null, galaCd:0, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
   order:0, scared:0, broken:0, flashCd:0, spawnT:10, used:0, inc:0, cover:0, coverT:0, goal:0, banner:null,
   night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0, adv:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, xmas:0, deco:{}, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
 const S = DEFAULTS();
@@ -714,7 +714,7 @@ let NOSAVE = false;   // set when this town was just parked, so a reload cannot 
 function save() {
   if (!S.started || NOSAVE) return;
   try {
-    const keys = ["ads","money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","xmas","deco","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT","nar"];
+    const keys = ["ads","money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","xmas","deco","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT","nar","gala","galaCd"];
     const d = {v:3, at:Date.now(), zones, dyn:slots.slice(BASE_N).filter(s => s !== tmp).map(s => ({x:s.bx, y:s.by, rx:s.rx, ry:s.ry, axis:s.axis, sg:s.sg, side:s.side})), S:Object.fromEntries(keys.map(k => [k, S[k]])), vans:vans.length,
       lamps:slots.filter(s => s.lamp).map(s => ({id:s.id, x:s.x, y:s.y, m:s.lamp.m.id, life:s.lamp.life, hp:s.lamp.hp, state:s.lamp.state, order:s.lamp.order, sensor:!!s.lamp.sensor, glass:!!s.lamp.glass})),
       jobs:jobs.map(j => ({id:j.slot.id, type:j.type, m:j.m.id, wb:!!j.wb})), sat:houses.map(h => Math.round(h.sat * 100)), gr:houses.map(h => h.gr || 0)};
@@ -768,7 +768,7 @@ function load(d) {
     zones = (d.zones || []).filter(z => z && isFinite(z.x)).map(z => ({...z}));
     (d.sat || []).forEach((v, i) => { if (houses[i]) houses[i].sat = (v || 0) / 100; }); (d.gr || []).forEach((v, i) => { if (houses[i]) houses[i].gr = Math.max(0, Math.min(GR_TOP, v | 0)); });
     S.ads = Array.isArray(S.ads) ? S.ads.filter(a => a && adOf(a.k) && houses[a.h]) : []; if (!S.inv || typeof S.inv !== "object") S.inv = {}; if (!S.firm || typeof S.firm !== "object") S.firm = {}; if (!S.deals || typeof S.deals !== "object") S.deals = {}; if (!S.cc || typeof S.cc !== "object") S.cc = {}; if (!S.firmUp || typeof S.firmUp !== "object") S.firmUp = {}; for (const k of ["firmHouse", "rivals", "rivalHouse"]) if (!S[k] || typeof S[k] !== "object") S[k] = {}; if (S.rival && !RIVALS.some(R => R.id === S.rival.id)) S.rival = null; for (const a in S.mgr || {}) S.mgr[a] = Math.max(1, Math.min(MGR_MAX, +S.mgr[a] || 1));
-    S.nar = narLoad(d.S.nar);
+    S.nar = narLoad(d.S.nar); S.gala = galaLoad(d.S.gala);
     S.deco = d.S.deco && typeof d.S.deco === "object" ? {...d.S.deco} : decoOld();
     S.dark = S.phase === "night" ? .78 : .12;
     drawBg(); coverKey = "";   // the map picture was drawn before the save was read: bought zones (Industrija, Šetalište) and the old quarter must show
@@ -2011,6 +2011,8 @@ const ACH = [
   ["narLv10", Tx("Svetlo za prestonicu"), Tx("Dođi do nivoa firme 10."), r => r.narLv >= 10],
   ["firm1", Tx("Biznismen"), Tx("Otvori prvu firmu."), r => r.firms >= 1],
   ["rival1", Tx("Bez konkurencije"), Tx("Pobedi ili kupi konkurenta."), r => r.rivals >= 1],
+  ["gala1", Tx("Domaćin"), Tx("Osvetli put gostima na prvom velikom događaju."), r => r.gala >= 1],
+  ["gala5s", Tx("Crveni tepih"), Tx("Dobij 5 zvezdica na 5 velikih događaja."), r => r.gala5 >= 5],
   ["rush5", Tx("Grad slavi"), Tx("Doživi 5 kratkih događaja: utakmicu, praznik ili koncert."), r => r.rush >= 5],
   ["firm25", Tx("Duplo!"), Tx("Imaj 25 komada jedne firme."), r => r.firmN >= 25],
   ["firm100", Tx("Carstvo"), Tx("Imaj 100 komada jedne firme."), r => r.firmN >= 100],
@@ -2524,7 +2526,7 @@ function updateUI() {
     const lv = invLv(k), max = lv >= I.max;
     setUp(e, invTitle(k) + (lv ? ` <small class="lvl">${lv}/${I.max}</small>` : ""), invDesc(k), max ? null : invCost(k));
     if (!max && !I.need(lv)) { e.classList.add("cant"); e.querySelector("span:last-child").textContent = Tx("Zaključano"); } }
-  firmUI(); dealUI(); ccUI(); rivalUI(); adUI(); propUI(); narUI(); nextQUI();
+  firmUI(); dealUI(); ccUI(); rivalUI(); adUI(); propUI(); narUI(); galaUI(); nextQUI();
   { const P = projNext(), e = $("upProj"); if (e) { setUp(e, Tx`Veliki projekat ${Math.min(PROJ.length, (S.proj | 0) + 1)}/${PROJ.length}` + (P ? ": " + projName(P.id) : ""),
       P ? Tx`Stanari plaćaju još +${Math.round(P.k * 100)}% (sad +${Math.round((projMult() - 1) * 100)}%). Važi do prestiža.` : Tx`Svi projekti su gotovi: stanari plaćaju +${Math.round((projMult() - 1) * 100)}%.`, P ? P.cost : null); } }
   $("invGrow").textContent = Tx`Rast kvarta: stanari plaćaju +${grPct()}%${PRES.pts ? Tx` · prestiž +${presPct()}%` : ""}` + (S.proj ? Tx` · projekti +${Math.round((projMult() - 1) * 100)}%` : "") + " · " + Tx`kuća može da raste do ${grMax()} koraka`;
@@ -2625,7 +2627,7 @@ function step(dt) {
       if (S.big) { S.big = false;
         if (S.bigBroke <= 5) { const bonus = Math.round(Math.max(150, .5 * (S.led.pay || 0)) / 10) * 10; S.money += bonus; S.led.bounty += bonus; recSet(r => { r.big = (r.big || 0) + 1; }); bigLine = Tx` Preživeo si Veliku noć: +${bonus} $!`; SFX.win(); dawnCol.push("star"); }
         else bigLine = Tx` Velika noć: razbijeno ${S.bigBroke} lampi, bez nagrade.`; }
-      const evLine = evDawn(); S.nextEv = evPick(S.night + 1);
+      const evLine = evDawn(), galaL = galaDawn(); S.nextEv = S.gala && S.gala.at === S.night + 1 ? "" : evPick(S.night + 1);
       const grD = growDawn(), invLine = invDawn(), adLine = adDawn(), dealLine = dealDawn();
       if (MAP) { const ai = autoIncome(); if (ai) { const up = Math.round(ai * Math.min(.5, .1 + .06 * BL) + (Math.random() < .2 ? ai * .4 : 0)); S.money += ai - up; S.led.auto = ai - up; S.autoUp = up; } }
       const L = S.led, r = v => Math.round(v);
@@ -2640,7 +2642,7 @@ function step(dt) {
       refls = []; S.patrol = null; S.calm = 0;
       SFX.dawn(); msg(Tx`Svanulo! Noć ${S.night} je prošla. Ukupno ${net >= 0 ? "+" : ""}${net} $.`);
       S.dawn = {st:{lit:S.nst && S.nst.t > 0 ? nightLit() : null, scared:S.nst ? S.nst.scared : 0, caught:S.nst ? S.nst.caught : 0, smashed:S.nst ? S.nst.smashed : 0, mis:misD}, night:S.night, net, day:Math.round(S.dayRate * SEASON().day), rows:[[Tx("Stanari"), L.pay], [Tx("Nagrade"), L.bounty], [Tx("Automatizovani kvartovi (posle održavanja)"), L.auto || 0], [Tx("Ulaganja"), L.inv || 0], [Tx("Firme"), L.firm || 0], [Tx("Svetleće reklame"), L.adv || 0], [Tx("Narudžbine"), L.nar || 0], [MAP ? Tx("Trafika, stajalište i mesta") : Tx("Trafika i stajalište"), L.obj], [stars() >= 5 ? Tx("Grad i tenderi") : Tx("Tender (avans / penal)"), L.ten || 0], [S.tariff > 1 ? Tx("Struja (skupa tarifa)") : Tx("Struja"), -L.fuel], [Tx("Kupovina i popravke"), -L.buy], [Tx("Plate radnika"), -(L.wage || 0)], [Tx("Lopovi"), -(L.theft || 0)], [Tx("Kazna misije"), -(L.mis || 0)]].filter(r => Math.round(r[1]) !== 0),
-        notes:[grD, invLine, adLine, dealLine, PRES.pts ? Tx`Prestiž ${PRES.n}: stanari plaćaju +${presPct()}%.` : "", S.nst && S.nst.smashed ? Tx`Huligani su razbili lampi: ${S.nst.smashed}.` : "", bigLine, evLine, S.reqLine || "", S.nextEv ? Tx`Sledeće noći: ${EV_NAME[S.nextEv]}!` : "", tenLine, loanLine, S.trafficPay0 ? Tx` Putarina +${S.trafficPay0} $.` : "", Tx` Reputacija ${starStr(stars())} ${S.rep}/100 (${repD >= 0 ? "+" : ""}${repD}).`, (n => n ? Tx`Lampi ispod 20% veka: ${n}. Zameni ih danju, upola je cene.` : "")(slots.filter(s => s.lamp && s.lamp.state === "ok" && wearLv(s.lamp) >= 2).length), (S.night + 1) % 5 === 0 ? Tx(" Sledeća noć je VELIKA NOĆ!") : ""].map(t => t.trim()).filter(Boolean)};
+        notes:[grD, invLine, adLine, dealLine, PRES.pts ? Tx`Prestiž ${PRES.n}: stanari plaćaju +${presPct()}%.` : "", S.nst && S.nst.smashed ? Tx`Huligani su razbili lampi: ${S.nst.smashed}.` : "", bigLine, evLine, galaL, S.reqLine || "", S.nextEv ? Tx`Sledeće noći: ${EV_NAME[S.nextEv]}!` : "", tenLine, loanLine, S.trafficPay0 ? Tx` Putarina +${S.trafficPay0} $.` : "", Tx` Reputacija ${starStr(stars())} ${S.rep}/100 (${repD >= 0 ? "+" : ""}${repD}).`, (n => n ? Tx`Lampi ispod 20% veka: ${n}. Zameni ih danju, upola je cene.` : "")(slots.filter(s => s.lamp && s.lamp.state === "ok" && wearLv(s.lamp) >= 2).length), (S.night + 1) % 5 === 0 ? Tx(" Sledeća noć je VELIKA NOĆ!") : ""].map(t => t.trim()).filter(Boolean)};
       dawnExtra(net);
       dailyInc("night"); { const dd = dailyGet(), nd = dd.tasks.filter(t => t.done).length; if (nd < dd.tasks.length) S.dawn.notes.push(Tx`Dnevni zadaci: gotovo ${nd} od ${dd.tasks.length}.`); }
       showDawn(); S.weather = ""; S.tariff = 1;
@@ -2774,7 +2776,7 @@ function step(dt) {
   if (S.phase === "night" && S.night >= 2 && dt > 0 && !(S.ev && S.ev.type === "hoods")) { S.thiefT -= dt; if (S.thiefT <= 0) { S.thiefT = rnd(18, 30) * (IZM && IZ_THIEF[MAP.style] || 1) * (S.gang.gone ? .8 : 1) * (S.mission && S.mission.type === "thief" && !S.mission.done ? .5 : 1) * (S.big ? .5 : 1); spawnThief(); } }
   for (const t of thieves) updateThief(t, dt);
   if (dt > 0) { updateSensors(dt); updateSpots(dt); updateStorm(dt); evTick(); }
-  if (dt > 0) { updateTraffic(dt); updatePeds(dt); autoDispatch(dt); if (S.tender && (S.tender.type === "park" || S.tender.type === "led")) checkTender(); }
+  if (dt > 0) { updateTraffic(dt); galaTick(dt); updatePeds(dt); autoDispatch(dt); if (S.tender && (S.tender.type === "park" || S.tender.type === "led")) checkTender(); }
   thieves = thieves.filter(t => !t.gone);
   hoods = hoods.filter(h => !h.gone);
   for (const r of refls) r.t += dt;
@@ -2820,7 +2822,7 @@ function updateTraffic(dt) {
   for (const c of traffic) {
     const night = S.phase === "night", lit = !night || litAt(c.x, c.y, LIGHT_K);
     c.dark = night && !lit;
-    const sp = c.sp * (c.dark ? .6 : 1) * dt * (c.tf ?? 1);
+    const sp = c.sp * (c.dark ? .6 : 1) * dt * (c.hold > 0 ? 0 : c.tf ?? 1);
     { const t = (c.dodgeT || 0) > 0 ? c.dodgeS * 6 : 0, o = c.dz || 0, n = o + clamp(t - o, -25 * dt, 25 * dt); c.dodgeT = Math.max(0, (c.dodgeT || 0) - dt); c.dz = n;   // pull aside (to the kerb) and back into the lane
       if (c.path) c.lane = 6 + n; else if (c.vert) c.x -= c.dir * (n - o); else c.y += c.dir * (n - o); }
     if (c.path) movePath(c, sp); else if (c.vert) c.y += sp * c.dir; else c.x += sp * c.dir;
@@ -3673,7 +3675,7 @@ function signAt(x, y, t, bg, line, col) {
 let signQ = null;
 function signAdd(x, y, t, bg, line, col) { if (signQ) signQ.push({x, y, t, bg, line, col}); else signAt(x, y, t, bg, line, col); }
 function drawSigns() {
-  signQ = []; drawFirms(); drawDealsQ(); drawCC(); drawNar(); const Q = signQ; signQ = null;
+  signQ = []; drawFirms(); drawDealsQ(); drawCC(); drawNar(); drawGalaSigns(); const Q = signQ; signQ = null;
   const zf = Math.max(1, 1.05 / pxPerU()), hh = 17 * zf, done = [];
   ctx.font = "700 11px Barlow Condensed, sans-serif";
   for (const k in ZONES2) {   // zone names stay where they are: the signs keep away from them
@@ -3870,7 +3872,7 @@ let qDoneWas = false;
 function nextQUI() {
   const b = $("btnNextQ"); if (!b) return; const st = nextQState(); b.hidden = !st; if (st) setH(b, st[0]);
   const d = $("qDone");
-  if (st && d && d.hidden && !S.tips.qDone && !S.paused && ov.hidden && [$("dawn"), $("orders"), $("narUp"), $("away"), $("deal"), $("genWarn")].every(e => !e || e.hidden)) {
+  if (st && d && d.hidden && !S.tips.qDone && !S.paused && ov.hidden && [$("dawn"), $("orders"), $("narUp"), $("gala"), $("away"), $("deal"), $("genWarn")].every(e => !e || e.hidden)) {
     d.querySelector(".gw-sub").textContent = st[1] === "shop" ? Tx("Možeš da nastaviš da igraš ovde koliko hoćeš, ili da ga automatizuješ i pređeš u sledeći kvart. Dugme dole levo na mapi ostaje, pa možeš da kreneš dalje kad god hoćeš.") : Tx("Možeš da nastaviš da igraš ovde koliko hoćeš (firme, investitori, ugovori), ili da kreneš dalje: novi kvart, Borča ili prestiž. Dugme dole levo na mapi ostaje, pa možeš da kreneš dalje kad god hoćeš.");
     qDoneWas = S.paused; S.paused = true; setPauseLabel(); d.hidden = false; SFX.win();
   }
@@ -3947,7 +3949,7 @@ function rushTick(dt) {
   if (rush) { rush.t -= dt; if (rush.t <= 0) { const g = Math.round(rush.got), R = RUSH.find(r => r.id === rush.id); rush = null; recSet(r => { r.rush = (r.rush || 0) + 1; });
       banner(R.ico + " " + ({match:Tx("Utakmica je gotova"), fest:Tx("Praznik u gradu je gotov"), concert:Tx("Koncert je gotov")})[R.id], g > 0 ? Tx`Zaradio si +${fmtK(g)} $ više nego inače.` : Tx("Kvart nije bio dovoljno osvetljen, pa nije bilo dodatne zarade.")); if (g > 0) SFX.win(); } return; }
   if (S.rushT == null) S.rushT = rnd(240, 420);
-  S.rushT -= dt; if (S.rushT > 0 || S.big || S.banner) return;
+  S.rushT -= dt; if (S.rushT > 0 || S.gala && S.gala.ok && S.night >= S.gala.at || S.big || S.banner) return;
   const R = RUSH[Math.random() * RUSH.length | 0]; rush = {id:R.id, t:RUSH_LEN, got:0}; S.rushT = rnd(420, 720); SFX.alarm();
   banner(Tx`${R.ico} ${rushName(R.id)}!`, Tx`Dve minute svi su napolju: stanari i firme plaćaju ×5, ali samo dok je bar ${Math.round(RUSH_LIT * 100)}% kvarta osvetljeno (sad ${Math.floor(S.cover * 100)}%).`);
 }
@@ -4008,7 +4010,7 @@ const NAR_REC = [0, 0, 0, 1, 3, 5], NAR_PAY = [0, .4, .6, .85, 1, 1.1];   // by 
 const NAR_BOARD = 3, NAR_KEEP = 2, NAR_LOCAL = 3;   // offers waiting at once, nights an offer waits, customers up to this level have a building in your quarter
 const narSlots = lv => 1 + (lv >= 3) + (lv >= 6) + (lv >= 9);
 const narNeed = lv => lv <= NAR_LV.length ? NAR_LV[lv - 1] : NAR_LV[NAR_LV.length - 1] + NAR_LV_MORE * (lv - NAR_LV.length);
-const narF = (() => { let d = null; try { d = JSON.parse(localStorage.getItem(NAR_KEY) || "null"); } catch (e) {} const n = k => d && +d[k] > 0 ? Math.floor(+d[k]) : 0; return {rec:n("rec"), done:n("done"), five:n("five")}; })();
+const narF = (() => { let d = null; try { d = JSON.parse(localStorage.getItem(NAR_KEY) || "null"); } catch (e) {} const n = k => d && +d[k] > 0 ? Math.floor(+d[k]) : 0; return {rec:n("rec"), done:n("done"), five:n("five"), lic:n("lic")}; })();
 const narFSave = () => { try { localStorage.setItem(NAR_KEY, JSON.stringify(narF)); } catch (e) {} };
 const narLv = () => { let l = 1; while (narF.rec >= narNeed(l + 1)) l++; return l; };
 const narTop = () => Math.min(narLv(), Math.max(1, S.night));   // in a new quarter people hear about you first: the biggest jobs come one level per night
@@ -4063,19 +4065,23 @@ function narStart(id, fid, bid) {
   SFX.buy(); msg(Tx`Ekipa radi: ${c.name}. Gotovo za ${30 + 15 * c.t} s.`); save(); return true;
 }
 function narDone(w) {
-  const N = S.nar, c = narC(w.c), lv0 = narLv(), rec = NAR_REC[w.st]; N.work = N.work.filter(x => x !== w);
+  const N = S.nar, c = narC(w.c), rec = NAR_REC[w.st]; N.work = N.work.filter(x => x !== w);
   S.money += w.profit; S.led.nar = (S.led.nar || 0) + w.profit;
-  narF.rec += rec; narF.done++; if (w.st === 5) narF.five++; narFSave();
-  const lv = narLv(); recSet(r => { r.nar = narF.done; r.nar5 = narF.five; r.narLv = lv; }); dailyInc("order");
+  narF.done++; if (w.st === 5) narF.five++; const lv = narRec(rec); recSet(r => { r.nar = narF.done; r.nar5 = narF.five; r.narLv = lv; }); dailyInc("order");
   SFX.coin(); const h = w.h != null && houses[w.h]; if (h) float(h.cx, h.cy - 20, `+${fmtK(w.profit)} $`, "#7ed39a", true);
   banner(`${c.ico} ${c.name}: ${starStr(w.st)}`, (w.st === 5 ? Tx("Oduševljeni su, hvale te svima!") : w.st === 4 ? Tx("Zadovoljni su poslom.") : w.st === 3 ? Tx("Može, ali nije baš ono što su tražili.") : Tx("Nisu zadovoljni, neće te preporučiti.")) + " " + Tx`Zarada +${fmtK(w.profit)} $, preporuke +${rec}.`);
-  if (lv > lv0) { narNews = lv; if (hqOn() && hqAt(lv) > hqAt(lv0)) { hqNew = 1; drawBg(); } }
   save();
+}
+function narRec(rec) {   // recommendations, from an order or a big event; returns the firm level
+  const lv0 = narLv(); narF.rec += rec; narFSave(); const lv = narLv(); recSet(r => { r.narLv = lv; });
+  if (lv > lv0) { narNews = lv; if (hqOn() && hqAt(lv) > hqAt(lv0)) { hqNew = 1; drawBg(); } }
+  return lv;
 }
 const narUnlocks = lv => {   // everything that opens at this firm level
   const L = NAR_C.filter(c => c.t === lv).map(c => `${c.ico} ${c.name}`);
   for (const f of NAR_F) if (f.lv === lv && lv > 1) L.push("💡 " + Tx`Nova lampa: ${f.name}`);
   for (const b of NAR_B) if (b.lv === lv && lv > 1) L.push("🔆 " + Tx`Nova sijalica: ${b.name}`);
+  for (const k of GALA) if (k.lv === lv) L.push("🏟️ " + Tx`Veliki događaj: ${k.name}`);
   if (lv > 1 && narSlots(lv) > narSlots(lv - 1)) L.push("👷 " + Tx`Nova ekipa: ${narSlots(lv)} posla odjednom`);
   if (lv > 1 && hqOn() && hqAt(lv) > hqAt(lv - 1)) L.push("🏢 " + Tx`Tvoja zgrada raste: ${hqNames()[hqAt(lv)]}`);
   if (lv > 10) L.push("📈 " + Tx("Najveći poslovi još 12% veći"));
@@ -4108,6 +4114,7 @@ function narDraw() {
       `<small>${Tx`Broj lampi: ${o.n}`} · ${left > 0 ? Tx`čeka još noći: ${left}` : Tx("čeka samo do sledeće noći")}</small>` +
       (on ? narPick(o) : `<div class="nar-b"><button type="button" class="ghost nar-open">${Tx("Izaberi lampu")}</button><button type="button" class="ghost nar-no">${Tx("Odbij")}</button></div>`) + `</div>`; }
   const top = Math.max(10, lv + 1);
+  h += galaCard();
   h += `<b class="nar-h">${Tx("Šta otključavaš")}</b>` + (narTop() < Math.min(lv, 10) ? `<p class="gl-note">${Tx("U ovom kvartu te tek upoznaju: veći poslovi stižu iz noći u noć.")}</p>` : "");
   for (let i = Math.min(lv, top); i <= top; i++) h += `<div class="nar-un${i <= lv ? " got" : ""}"><em>${i <= lv ? "✓" : "🔒"} ${i}</em><span>${narUnlocks(i).join("<br>")}</span>${i > lv ? `<small>${narNeed(i)}</small>` : ""}</div>`;
   const y = $("narBody").scrollTop; $("narBody").innerHTML = h; $("narBody").scrollTop = y;
@@ -4116,7 +4123,7 @@ function narUI() {   // the button on the map, and the "new level" window
   const b = $("btnNar"); if (!b) return; const on = narOpen(), N = S.nar; b.hidden = !on; document.body.classList.toggle("nar-on", on); if (!on) return;
   const w = N.work[0], n = N.offers.length;
   setH(b, `<span>📋 ${Tx("Narudžbine")}</span>${n ? `<i>${n}</i>` : ""}${w ? `<em style="width:${Math.round(w.p / w.t * 20) * 5}%"></em>` : ""}`); b.classList.toggle("fresh", !!N.fresh && n > 0);
-  if (narNews && ov.hidden && !S.paused && !S.banner && [$("dawn"), $("away"), $("deal"), $("genWarn"), $("qDone"), $("goals"), $("orders")].every(e => !e || e.hidden)) {
+  if (narNews && ov.hidden && !S.paused && !S.banner && [$("dawn"), $("away"), $("deal"), $("genWarn"), $("qDone"), $("goals"), $("orders"), $("gala")].every(e => !e || e.hidden)) {
     const d = $("narUp"); d.querySelector(".dn-t").textContent = Tx`Nivo firme ${narNews}!`; d.querySelector(".dn-notes").innerHTML = narUnlocks(narNews).map(t => `<li>${t}</li>`).join(""); narNews = null;
     narUpWas = S.paused; S.paused = true; setPauseLabel(); d.hidden = false; SFX.win();
   }
@@ -4143,6 +4150,179 @@ function narLoad(d) {   // a save from before orders, or a damaged one, starts w
     offers:(Array.isArray(o.offers) ? o.offers : []).filter(x => good(x) && Array.isArray(x.w) && x.w.length && x.w.every(w => NAR_WISH[w]) && num(x.n) && num(x.b) && num(x.until)),
     work:(Array.isArray(o.work) ? o.work : []).filter(x => good(x) && num(x.p) && x.t > 0 && num(x.profit) && NAR_REC[x.st] != null)};
 }
+
+// ---------- Big events ("Veliki događaji"): guests travel through your quarter and need light all the way ----------
+// Bought once with a licence (narF.lic, kept for every quarter like the firm level). Then every few nights the city announces an event:
+// buses take the guests from the airport or the station (a street at the edge of the map) to a hotel and on to the stadium (another edge).
+// You see the route on the map, green where it is lit and pink where it is dark, and you have until that night to light it.
+// On the night the buses drive it; every stretch they pass in the dark costs you stars. Nothing in the layout of the quarter changes.
+const GALA_COST = 1500, GALA_LV = 3, GALA_GAP = 2;   // price of the licence, firm level that opens it, nights between two events
+const GALA = [   // lv = firm level from which it is offered, len = length of the route it looks for
+  {id:"match", lv:3, ico:"⚽", buses:2, len:700, pay:500, rec:4, from:"airport", to:"stadium", name:Tx("Utakmica")},
+  {id:"show", lv:5, ico:"🎸", buses:3, len:950, pay:1500, rec:6, from:"station", to:"hall", name:Tx("Veliki koncert")},
+  {id:"film", lv:7, ico:"🎬", buses:4, len:1200, pay:4500, rec:9, from:"airport", to:"palace", name:Tx("Filmski festival")},
+  {id:"final", lv:9, ico:"🏆", buses:5, len:1500, pay:12000, rec:14, from:"airport", to:"stadium", name:Tx("Finale prvenstva")},
+];
+const GALA_STOP = {airport:["✈️", Tx("Aerodrom")], station:["🚉", Tx("Stanica")], hotel:["🏨", Tx("Hotel")], stadium:["🏟️", Tx("Stadion")], hall:["🎤", Tx("Koncertna hala")], palace:["🎞️", Tx("Festivalska palata")]};
+const GALA_PAY = [0, 0, .3, .6, 1, 1.25], GALA_REC = [0, 0, 0, .5, 1, 1.5], GALA_REP = [0, -4, -2, 0, 2, 4];   // by stars 1..5
+const GALA_BUS = ["#d8433b", "#2f6fd6", "#e6b422", "#2e9e5b", "#8e5cd6"];
+const galaK = g => GALA.find(k => k.id === g.k);
+const galaStars = v => { const p = Math.round(v * 100) / 100; return p >= .97 ? 5 : p >= .88 ? 4 : p >= .75 ? 3 : p >= .55 ? 2 : 1; };
+const galaLitAt = (x, y) => litAt(x, y, LIGHT_K, true) || S.phase === "night" && litAt(x, y, LIGHT_K, false);   // a sensor lamp wakes up for a bus; a reflector or the patrol helps too
+let galaMap = null, galaParty = null, galaLine = "";   // galaMap: the route cut into short pieces, lit or not (refreshed a few times a second)
+const onWay = (a, b) => { if (!MAP) return Math.abs(a[0] - b[0]) < 1 || Math.abs(a[1] - b[1]) < 1; const x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; return Math.hypot(a[0] - b[0], a[1] - b[1]) < 30 || onRoad(x, y, 4) && onRoad((a[0] + x) / 2, (a[1] + y) / 2, 4) && onRoad((b[0] + x) / 2, (b[1] + y) / 2, 4); };
+function galaRoute(want) {   // edge of the map → a street by the hotel → another edge
+  const by = boundY(), ends = MAP ? XS.filter(x => MOK[x.inN]).map(x => ({x:x.x, y:x.y, out:x.out, in:MN[x.inN]})) :   // in = the first crossing inside: the piece from the edge to it is not in the vans' network
+    [...VS.flatMap(x => [{x, y:0, out:{x, y:-28}}, ...(S.unlocked ? [{x, y:by, out:{x, y:by + 28}}] : [])]), ...hs().flatMap(y => [{x:0, y, out:{x:-28, y}}, {x:W, y, out:{x:W + 28, y}}])];
+  const pool = houses.filter(h => hOn(h) && !h.fac); if (ends.length < 2 || !pool.length) return null;
+  let best = null;
+  for (let n = MAP ? 14 : 60; n--;) {
+    const A = ends[Math.random() * ends.length | 0], C = ends[Math.random() * ends.length | 0], own = S.deals && S.deals.hotel != null && houses[S.deals.hotel], h = own || pool[Math.random() * pool.length | 0];
+    if (A === C) continue; const m = MAP ? mproj({x:h.cx, y:h.cy}) : onStreet({x:h.cx, y:h.cy}); if (!m) continue; const M = {x:m.x, y:m.y};
+    const pts = [[A.x, A.y]], add = L => { for (const p of L) { const q = pts[pts.length - 1]; if (Math.hypot(p.x - q[0], p.y - q[1]) > 1) pts.push([Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]); } };
+    if (A.in) add([A.in]); add(route(A.in || A, M)); const hi = pts.length - 1; add(route(M, C.in || C)); add([C]); if (hi < 1 || pts.length - 1 <= hi) continue;
+    if (pts.some((q, i) => i && !onWay(q, pts[i - 1]))) continue;   // no way through: never over grass or houses
+    const P = galaCut(pts), seen = new Set(P.map(p => Math.round(p.x / 24) + ":" + Math.round(p.y / 24))), len = P.length * 12;
+    const bad = Math.abs(len - want) / want + 2.5 * Math.max(0, 1 - seen.size / (len / 24)) + (Math.hypot(A.x - C.x, A.y - C.y) < 200 ? 1 : 0) + (Math.hypot(m.x - h.cx, m.y - h.cy) > 70 ? 1 : 0);
+    if (!best || bad < best.bad) best = {bad, pts, hi, h:h.id, a:[A.out.x, A.out.y], c:[C.out.x, C.out.y]};
+  }
+  return best;
+}
+function galaCut(pts) {   // a point every 12 units along the route
+  const out = []; let left = 0;
+  for (let i = 1; i < pts.length; i++) { const [ax, ay] = pts[i - 1], [bx, by] = pts[i], l = Math.hypot(bx - ax, by - ay) || 1; let t = left; for (; t < l; t += 12) out.push({x:ax + (bx - ax) * t / l, y:ay + (by - ay) * t / l}); left = t - l; }
+  return out;
+}
+function galaCheck(force) {   // which parts of the route are lit now
+  const g = S.gala; if (!g) return galaMap = null; const now = performance.now();
+  if (galaMap && galaMap.g === g && !force && now - galaMap.t0 < 300) return galaMap;
+  const P = galaMap && galaMap.g === g ? galaMap.P : galaCut(g.pts); let n = 0, runs = 0, cur = [], top = [];
+  for (const p of P) { p.l = galaLitAt(p.x, p.y); if (p.l) { n++; cur = []; } else { if (!cur.length) runs++; cur.push(p); if (cur.length > top.length) top = cur; } }
+  return galaMap = {g, P, t0:now, pct:P.length ? n / P.length : 0, runs, mid:top.length ? top[top.length >> 1] : null};
+}
+const galaPct = v => v >= 1 ? 100 : Math.min(99, Math.round(v * 100));
+function galaMake() {
+  const top = narTop(), can = GALA.filter(k => k.lv <= top); if (!can.length) return false;
+  const K = Math.random() < .6 ? can[can.length - 1] : can[Math.random() * can.length | 0], r = galaRoute(K.len); if (!r) return false;
+  let at = S.night + (S.phase === "night" ? 1 : 2); if (at % 5 === 0) at++;   // never on a Big Night
+  S.gala = {k:K.id, at, pay:Math.round(Math.max(K.pay, 1.5 * (S.lastPay || 0)) / 50) * 50, pts:r.pts, hi:r.hi, h:r.h, a:r.a, c:r.c, ok:0, guard:0, run:0, t:0, sent:0, came:0, L:0, G:0};
+  if (S.nextEv && at === S.night + 1) S.nextEv = ""; galaMap = null; SFX.coin(); save(); return true;
+}
+const galaTime = g => { const se = SEASON(), n = g.at - S.night - 1; return Math.max(0, S.phaseT + (S.phase === "night" ? se.day : 0) + n * (se.night + se.day)); };   // seconds until that night falls
+function galaTick(dt) {   // part of step(): stands still when the game does
+  if (galaParty) { const p = galaParty; p.t -= dt; p.n -= dt; if (p.n <= 0) { p.n = .35; burst(p.x + rnd(-45, 45), p.y + rnd(-45, 45), GALA_BUS[Math.random() * 5 | 0], 26, 130); } if (p.t <= 0) galaParty = null; }
+  const g = S.gala;
+  if (!g) { if (narF.lic && S.started && !tut && S.night >= (S.galaCd || 0) && (S.phase === "day" || S.phaseT > 30) && !galaMake()) S.galaCd = S.night + 1; return; }
+  if (S.phase !== "night" || S.night < g.at) return;
+  if (!g.ok) { S.gala = null; S.galaCd = S.night + GALA_GAP; return; }   // never answered
+  if (!g.t) S.boAt = S.outAt = -1;   // no random blackout or hiccup on the guests' night: the stars depend on the player (a saboteur can still come)
+  const K = galaK(g); g.t += dt; if (g.t < 7) return;
+  if (!g.run) { g.run = 1; SFX.alarm();
+    banner(`${K.ico} ${K.name}!`, g.guard || S.gang.gone ? Tx("Autobusi sa gostima kreću. Neka im svetli ceo put!") : Tx("Autobusi sa gostima kreću, a huligani gađaju lampe uz rutu. Čuvaj svetlo!"));
+    if (!g.guard && !S.gang.gone) for (let i = 0; i <= GALA.indexOf(K); i++) { const h = spawnHood(false); if (h) h.gala = 1; } }
+  if (g.sent < K.buses && g.t >= 7 + g.sent * 4.5) {
+    const path = [...g.pts.map(([x, y]) => ({x, y})), {x:g.c[0], y:g.c[1]}];
+    const c = {type:"bus", gala:g, col:GALA_BUS[g.sent % 5], sp:78, honked:new Set(), lit:0, n:0, path, i:0, bx:g.a[0], by:g.a[1], ang:0, lane:6}; movePath(c, 0); traffic.push(c); g.sent++;
+  }
+  for (const c of traffic) if (c.gala === g && !c.fin) {
+    const d = c.px == null ? 0 : Math.hypot(c.bx - c.px, c.by - c.py); c.px = c.bx; c.py = c.by; c.hold = Math.max(0, (c.hold || 0) - dt);
+    if (c.i < 1) continue;
+    if (c.i >= g.pts.length) { c.fin = 1; g.came++; float(c.x, c.y - 16, Tx("Gosti su stigli!"), "#7ed39a", true); SFX.coin(); continue; }
+    const l = galaLitAt(c.bx, c.by); g.L += d; if (l) { g.G += d; c.dk = 0; } else { const was = c.dk || 0; c.dk = was + d; if (was < 14 && c.dk >= 14) { float(c.x, c.y - 16, Tx("Mrak! 😟"), "#ff8ad0", true); SFX.err(); } }
+    if (c.i > g.hi && !c.hot) { c.hot = 1; c.hold = 1.6; float(c.x, c.y - 16, "🏨 👋", "#ffe9a8", true); }
+  }
+  if (g.came >= K.buses) galaEnd(g.L ? g.G / g.L : 0);
+}
+function galaEnd(p) {
+  const g = S.gala, K = galaK(g), st = galaStars(p), pay = Math.round(g.pay * GALA_PAY[st]), rec = Math.round(K.rec * GALA_REC[st]);
+  S.gala = null; galaMap = null; S.galaCd = S.night + GALA_GAP; S.money += pay; S.led.bounty += pay; S.rep = Math.max(0, Math.min(100, S.rep + GALA_REP[st])); narRec(rec);
+  recSet(r => { r.gala = (r.gala || 0) + 1; if (st === 5) r.gala5 = (r.gala5 || 0) + 1; });
+  galaLine = Tx`${K.ico} ${K.name}: ${starStr(st)}, gosti su imali svetlo na ${galaPct(p)}% puta. Nagrada +${fmtK(pay)} $, preporuke +${rec}.`;
+  galaRes = {t:`${K.ico} ${K.name}: ${starStr(st)}`, s:(st === 5 ? Tx("Savršeno, ceo grad priča o tebi!") : st === 4 ? Tx("Gosti su zadovoljni.") : st === 3 ? Tx("Prošlo je, ali bilo je mraka na putu.") : Tx("Gosti su išli kroz mrak, grad je ljut.")) + " " + Tx`Svetlo na ${galaPct(p)}% puta. Nagrada +${fmtK(pay)} $, preporuke +${rec}.`, at:performance.now() + (st >= 4 ? 2200 : 600)};   // shown in its own window, after a moment of fireworks
+  if (st >= 4) { SFX.win(); const e = g.pts[g.pts.length - 1], q = g.pts[g.pts.length - 2], l = Math.hypot(q[0] - e[0], q[1] - e[1]) || 1, k = Math.min(60, l) / l; galaParty = {x:e[0] + (q[0] - e[0]) * k, y:e[1] + (q[1] - e[1]) * k, t:7, n:0}; } else SFX.fail();
+  save();
+}
+function galaDawn() {   // at dawn, before the next night's surprise is picked: a line for the report
+  const g = S.gala; if (g && S.night >= g.at) { if (g.ok) { const L = g.L > 150; galaEnd(L ? g.G / g.L : galaCheck(true).pct); } else { S.gala = null; S.galaCd = S.night + GALA_GAP; } }   // the night was too short for all the buses: what they have seen counts
+  const n = S.gala, l = galaLine; galaLine = "";
+  return n && n.ok && n.at === S.night + 1 ? Tx`Sledeće noći: ${galaK(n).name}! Ruta svetli ${galaPct(galaCheck(true).pct)}%.` : l;
+}
+function galaLoad(d) {   // a damaged or half-played event: the night starts over for it, or it is dropped
+  const num = v => typeof v === "number" && isFinite(v), pt = p => Array.isArray(p) && num(p[0]) && num(p[1]);
+  if (!d || typeof d !== "object" || !GALA.some(k => k.id === d.k) || !num(d.at) || !num(d.pay) || !Array.isArray(d.pts) || d.pts.length < 3 || !d.pts.every(pt) || !pt(d.a) || !pt(d.c) || !houses[d.h] || !(d.hi > 0 && d.hi < d.pts.length - 1)) return null;
+  return {...d, run:0, t:0, sent:0, came:0, L:0, G:0};
+}
+// on the map
+function drawGala() {
+  const g = S.gala; if (!g || !g.ok) return; const M = galaCheck(), k = Math.max(1, 1 / pxPerU()), pu = .65 + .35 * Math.sin(performance.now() / 260), P = M.P;
+  ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+  for (const l of [true, false]) { ctx.strokeStyle = l ? "rgba(126,235,164,.75)" : `rgba(255,110,200,${pu})`; ctx.lineWidth = (l ? 3 : 4.5) * k; ctx.setLineDash(l ? [] : [2, 8 * k]); ctx.beginPath();
+    for (let i = 1; i < P.length; i++) if (P[i].l === l) { ctx.moveTo(P[i - 1].x, P[i - 1].y); ctx.lineTo(P[i].x, P[i].y); } ctx.stroke(); }
+  ctx.setLineDash([]); ctx.lineWidth = 2.5 * k; for (const p of [g.pts[0], g.pts[g.hi], g.pts[g.pts.length - 1]]) { ctx.fillStyle = "rgba(8,10,20,.85)"; ctx.strokeStyle = "#ffe9a8"; ctx.beginPath(); ctx.arc(p[0], p[1], 7 * k, 0, 6.29); ctx.fill(); ctx.stroke(); }
+  ctx.restore();
+}
+function drawGalaSigns() {
+  const g = S.gala; if (!g || !g.ok) return; const K = galaK(g), n = g.pts.length, put = (s, x, y) => signAdd(x, y, `${GALA_STOP[s][0]} ${GALA_STOP[s][1].toUpperCase()}`, "rgba(34,8,30,.94)", "#ff8ad0", "#ffe3f4");
+  const inn = (a, b) => { const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, t = Math.min(34, l) / l; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; };   // a little inside, so the name is not cut off
+  put(K.from, ...inn(g.pts[0], g.pts[1])); put(K.to, ...inn(g.pts[n - 1], g.pts[n - 2])); if (!(S.deals && S.deals.hotel === g.h)) put("hotel", houses[g.h].cx, houses[g.h].cy);
+}
+// the window, the button on the map and the licence in "Narudžbine"
+let galaWas = false, galaRes = null;   // galaRes: the result of the last event, waiting to be shown
+const galaGuardCost = g => Math.max(50, Math.round(g.pay * .15 / 10) * 10);
+function galaShow() {
+  const g = S.gala, el = $("gala"); if (!g || !el) return; const K = galaK(g), M = galaCheck(true), s = k => `${GALA_STOP[k][0]} ${GALA_STOP[k][1]}`, live = S.phase === "night" && S.night >= g.at;
+  el.querySelector(".dn-t").textContent = `${K.ico} ${K.name}`;
+  el.querySelector(".gw-sub").textContent = g.ok ? Tx`Ruta svetli ${galaPct(M.pct)}%` + (M.runs ? " · " + Tx`mračnih delova: ${M.runs}` : "") : Tx("Grad te zove: stižu gosti! Neka im svetli ceo put kroz tvoj kvart.");
+  el.querySelector(".dn-notes").innerHTML = [`<b>${Tx("Ruta:")}</b> ${s(K.from)} → ${s("hotel")} → ${s(K.to)}`,
+    live ? Tx("Autobusi su na putu!") : Tx`<b>Počinje:</b> noć ${g.at}, za ${fmtT(galaTime(g))}.`,
+    g.ok ? "" : Tx`<b>Sada svetli:</b> ${galaPct(M.pct)}% rute. Mračni delovi su na mapi rozi.`,
+    Tx`<b>Nagrada:</b> do ${fmtK(Math.round(g.pay * GALA_PAY[5]))} $ i ${Math.round(K.rec * GALA_REC[5])} preporuka. Kroz mrak gubiš zvezdice i ugled.`,
+    S.gang.gone ? "" : g.guard ? Tx("Redari čuvaju lampe uz rutu.") : Tx("Te noći huligani gađaju lampe uz rutu. Redari ih drže podalje.")].filter(Boolean).map(t => `<li>${t}</li>`).join("");
+  $("galaYes").textContent = !g.ok ? Tx("Prihvati") : M.mid ? Tx("Pokaži gde je mrak") : Tx("U redu");
+  $("galaNo").hidden = g.ok && !M.mid; $("galaNo").textContent = g.ok ? Tx("Zatvori") : Tx("Ne ovaj put");
+  const c = galaGuardCost(g), b = $("galaGuard"); b.hidden = !g.ok || !!g.guard || S.gang.gone || live; b.textContent = Tx`Redari ${fmtK(c)} $`.replace(/ \$$/, "\u00a0$"); b.disabled = S.money < c;
+  if (el.hidden) { galaWas = S.paused; S.paused = true; setPauseLabel(); el.hidden = false; SFX.coin(); }
+}
+function galaResShow() {
+  const el = $("gala"); el.querySelector(".dn-t").textContent = galaRes.t; el.querySelector(".gw-sub").textContent = galaRes.s; el.querySelector(".dn-notes").innerHTML = "";
+  $("galaYes").textContent = Tx("U redu"); $("galaNo").hidden = $("galaGuard").hidden = true; galaRes = null; galaSeen = true;
+  galaWas = S.paused; S.paused = true; setPauseLabel(); el.hidden = false;
+}
+let galaSeen = false;   // the window shows a result, not the event itself
+function galaHide() { $("gala").hidden = true; S.paused = galaWas; setPauseLabel(); }
+$("galaYes").onclick = () => { const g = S.gala, res = galaSeen; galaSeen = false; galaHide(); if (!g || res) return;
+  if (!g.ok) { g.ok = 1; $("zFit").click(); galaCam = {P:galaCheck(true).P, t0:performance.now()}; banner(Tx`Dogovoreno: ${galaK(g).name}`, Tx("Osvetli rozi deo puta pre nego što gosti krenu.")); save(); return; }
+  const m = galaCheck(true).mid; if (m) showAt(m.x, m.y); };
+$("galaNo").onclick = () => { const g = S.gala; galaHide(); if (g && !g.ok) { S.gala = null; S.galaCd = S.night + GALA_GAP; msg(Tx("Odbio si događaj. Grad se javlja opet za koju noć.")); save(); } };
+$("galaGuard").onclick = () => { const g = S.gala, c = g && galaGuardCost(g); if (!g || g.guard || S.money < c) return; S.money -= c; S.led.buy += c; g.guard = 1; SFX.buy(); save(); galaShow(); };
+$("btnGala").onclick = () => { const g = S.gala; if (g && g.run) { galaCam = {bus:1}; msg(Tx("Kamera prati autobus. Dodirni mapu da je zaustaviš.")); SFX.click(); } else galaShow(); };
+let galaCam = null;   // the camera drives along the new route once, or follows a bus; a touch on the map stops it (a phone cannot show the whole route at once)
+for (const e of ["pointerdown", "wheel"]) $("stage").addEventListener(e, () => { galaCam = null; }, {capture:true, passive:true});
+function galaCamMove() {
+  const c = galaCam, g = S.gala; if (!c) return; if (!g || S.paused && !c.P) { galaCam = null; return; }
+  let p = null; const now = performance.now();
+  if (c.P) { const k = (now - c.t0 - 700) / 4200; if (k > 1.1) { galaCam = null; return; } p = c.P[Math.round(clamp(k, 0, 1) * (c.P.length - 1))]; }
+  else p = traffic.find(o => o.gala === g && !o.fin); if (!p) return;
+  const q = proj(p.x, p.y); if (c.x == null) { c.x = q.x; c.y = q.y; } c.x += (q.x - c.x) * .12; c.y += (q.y - c.y) * .12;
+  const z = Math.max(VZ, zMin()); setView(z, c.x - pbox().w / z / 2, c.y - VSH() / z / 2);
+}
+function galaUI() {
+  const b = $("btnGala"), g = S.gala, on = !!(g && g.ok && S.started && !tut); b.hidden = !on; document.body.classList.toggle("gala-on", on);
+  if (on) { const p = galaPct(galaCheck().pct); setH(b, `<span>${galaK(g).ico} ${p}%</span><i class="${p >= 97 ? "ok" : ""}">${S.phase === "night" && S.night >= g.at ? Tx("Sada!") : fmtT(galaTime(g))}</i>`); }
+  if (!S.started || tut || !ov.hidden || S.paused || S.banner && !galaRes || ["dawn", "away", "deal", "genWarn", "qDone", "goals", "orders", "narUp", "gala"].some(k => $(k) && !$(k).hidden)) return;
+  if (galaRes) { if (performance.now() > galaRes.at) galaResShow(); return; }
+  if (g && !g.ok) galaShow();
+  else if (!narF.lic && narLv() >= GALA_LV && S.money >= GALA_COST) onceTip("galaLic", Tx("🏟️ Veliki događaji"), Tx("Firma je dovoljno poznata za utakmice i koncerte. Dozvolu kupuješ u „Narudžbine“."));
+}
+function galaCard() {   // in the orders window
+  const lv = narLv(), g = S.gala; let t, b = "";
+  if (narF.lic) { t = !g ? Tx("Imaš dozvolu. Grad se javlja čim bude novi događaj.") : g.ok ? Tx`${galaK(g).name}: noć ${g.at}, ruta svetli ${galaPct(galaCheck(true).pct)}%.` : Tx`${galaK(g).name}: poziv te čeka na mapi.`; }
+  else { t = Tx("Osvetli put gostima od aerodroma do hotela i stadiona. Velika nagrada i mnogo preporuka. Dozvola važi zauvek, u svim kvartovima.");
+    b = `<button type="button" class="ghost gala-buy"${lv < GALA_LV || S.money < GALA_COST ? " disabled" : ""}>${lv < GALA_LV ? "🔒 " + Tx`Nivo firme ${GALA_LV}` : Tx`Kupi dozvolu: ${GALA_COST} $`}</button>`; }
+  return `<b class="nar-h">${Tx("🏟️ Veliki događaji")}</b><div class="gl-task gala-card"><small>${t}</small>${b}</div>`;
+}
+$("narBody").addEventListener("click", e => { const b = e.target.closest(".gala-buy"); if (!b || b.disabled || narF.lic || S.money < GALA_COST || narLv() < GALA_LV) return;
+  S.money -= GALA_COST; S.led.buy += GALA_COST; narF.lic = 1; narFSave(); S.galaCd = 0; SFX.buy(); save(); narHide(); msg(Tx("Dozvola je tvoja! Grad uskoro javlja prvi događaj.")); });
 
 // ---------- The company building: the service garage grows with the firm level (Narudžbine) ----------
 // It only grows upward: the lot, the bays and the gate stay as they are, so it can never reach a street or a park.
@@ -4264,7 +4444,7 @@ function dealClose(yes) {
 }
 if ($("dealYes")) { $("dealYes").onclick = () => dealClose(true); $("dealNo").onclick = () => dealClose(false); }
 function dealUI() {
-  if (S.dealOffer && S.started && !tut && ov.hidden && $("deal") && $("deal").hidden && $("dawn").hidden && $("away").hidden && $("genWarn").hidden && $("orders").hidden && $("narUp").hidden) dealShow();
+  if (S.dealOffer && S.started && !tut && ov.hidden && $("deal") && $("deal").hidden && $("dawn").hidden && $("away").hidden && $("genWarn").hidden && $("orders").hidden && $("narUp").hidden && $("gala").hidden) dealShow();
   const e = $("dealInfo"); if (!e) return;
   const A = S.deal, D = A && DEALS.find(d => d.id === A.id), done = DEALS.filter(d => S.deals[d.id] != null);
   e.textContent = (D ? Tx`Investitor: ${dealName(D.id)} · ${A.ok} od ${D.need} noći zaredom · rok noć ${A.until}. ${dealCond(D)}` : "") +
@@ -4584,7 +4764,7 @@ function pickTarget(h) {
     for (let k = 0; k < 12; k++) {
       const a = k / 12 * 6.283, x = s.x + Math.cos(a) * R, y = s.y + Math.sin(a) * R;
       if (x < 6 || x > W - 6 || y < 6 || y > boundY() - 6 || litAt(x, y, LIGHT_K) || inZone(x, y)) continue;
-      const sc2 = Math.hypot(x - h.x, y - h.y) + Math.random() * 80 - (SPOTS.some(o => Math.hypot(o.x - s.x, o.y - s.y) < 110) ? 70 : 0);
+      const sc2 = Math.hypot(x - h.x, y - h.y) + Math.random() * 80 - (SPOTS.some(o => Math.hypot(o.x - s.x, o.y - s.y) < 110) ? 70 : 0) - (h.gala && galaMap && galaMap.P.some(p => Math.hypot(p.x - s.x, p.y - s.y) < 45) ? 120 : 0);   // on the night of a big event they go for the guests' route
       if (sc2 < bs) { bs = sc2; best = s; spot = {x, y}; }
     }
   }
@@ -4893,6 +5073,7 @@ function render() {
     if (t.sab) continue;
     ctx.fillStyle = "#ffd84a"; ctx.shadowColor = "#ffd84a"; ctx.shadowBlur = 6; ctx.fillRect(t.x - 2.5, t.y - 4 + b, 2, 2); ctx.fillRect(t.x + .5, t.y - 4 + b, 2, 2); ctx.shadowBlur = 0;
   }
+  drawGala();
   hqBehind(() => { drawSeats(); drawPeds(); drawStrays(); drawMoths(); drawTraffic(); });
   shiftV(1);   // draw vans and the patrol where they steer aside, then put them back on their route
   hqBehind(() => { for (const v of vans) if (v.state !== "home") drawVan(v); }); hqCars(); for (const v of vans) if (v.state === "home") drawVan(v);
@@ -5215,7 +5396,7 @@ for (const id of ["upPlot", "upPatrol"]) $(id).addEventListener("click", () => {
 setInterval(() => { if (S.started && !S.paused) save(); }, 4000);
 window.__game = {freeSpot, yardOk, PARKS, MSEG, XS, get MAP() { return MAP; }, spawnThief, CARS, get thieves() { return thieves; }, S, slots, houses, FIXTURES, BULBS, ROUTES, combo, computeCover, moodOf, districtTone, step, routeOpen, spawnHood, scare, tapSlot, save, readSave, load,
   view: () => ({VZ, VX, VY, VSH:VSH(), VH:VH(), W, cssW, PW:pbox().w, ISO}), proj, toWorld, cv2scr, scr2cv, setView: (z, x, y) => setView(z, x, y),
-  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg, narMake, narTick, narStart, narDone, narCalc, narF, narLv, narShow, NAR_F, NAR_B, NAR_C, narAway, HQ, showAt, DEPR, setPhase:p => { S.phase = p; S.dark = p === "night" ? .78 : .12; }};
+  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg, narMake, narTick, narStart, narDone, narCalc, narF, narLv, narShow, NAR_F, NAR_B, NAR_C, narAway, galaMake, galaTick, galaCheck, galaRoute, galaShow, GALA, HQ, showAt, DEPR, setPhase:p => { S.phase = p; S.dark = p === "night" ? .78 : .12; }};
 
 
 // ---------- Map zoom (every map): two fingers pinch and move, one finger or the mouse moves the map, mouse wheel, + − and ⤢ ----------
@@ -5437,7 +5618,7 @@ function frame(now) {
   tutTick(dt); hintTick(dt); dailyTick(dt); achTick(dt); presHint(dt); if (S.started && !tut && (!S.paused || shopPaused)) { firmTick(dt); rushTick(dt); narTick(dt); } if (!hold) { mgrTick(dt); reqTick(dt); }
   ambT -= dt; if (ambT <= 0) { AMB.update(.2 - ambT); ambT = .2; }
   autoT -= dt; if (autoT <= 0) { autoT = 15; if (S.started && !hold) save(); }   // autosave every 15 s of play
-  render();
+  galaCamMove(); render();
   uiT -= dt; if (uiT <= 0) { uiT = .12; updateUI(); }
   requestAnimationFrame(frame);
 }
