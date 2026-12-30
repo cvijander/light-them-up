@@ -135,7 +135,8 @@ body.tut-on .tool.bl,body.tut-on .grp.g2,body.tut-on #btnRef{visibility:hidden}
 .city-row input{flex:1;min-width:0;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:#0e1320;color:#ece6d6;font:inherit}
 .city-row button{min-height:44px;padding:6px 14px;border-radius:10px;border:0;background:var(--sodium);color:#141a2b;font-weight:700;cursor:pointer}
 .city .ghost{width:100%}
-.city .city-pick{display:block;width:100%;margin-top:6px;min-height:40px;text-align:left;font-size:13px;padding:6px 10px}
+.city .city-pick b,.city .city-pick small{display:block} .city .city-pick small{color:var(--muted);font-size:12px;margin-top:2px}
+.city .city-pick{display:block;height:auto;line-height:1.3;width:100%;margin-top:6px;min-height:40px;text-align:left;font-size:13px;padding:6px 10px}
 .up.armed{border-color:#f1c453;box-shadow:0 0 0 2px rgba(241,196,83,.35)}
 .stage-wrap{display:flex;justify-content:center;align-items:flex-start;min-width:0}
 .stage{position:relative;width:100%;height:60vh;max-width:100%;margin-inline:auto;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:#05070f}

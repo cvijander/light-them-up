@@ -1706,12 +1706,13 @@ function drawQ() {
   };
   for (const q of [...G.fill, ...G.qs]) {
     const no = !q.streets, x = (q.gx - G.gx0) * QCW + gap / 2, y = (q.gy - G.gy0) * QCH + gap / 2, av = !no && qAvail(q.id, m), au = !no && !!m.auto[q.id], cur = !no && MAP && MAP.id === q.id;
-    g.save(); g.beginPath(); g.rect(x, y, cw, ch); g.clip(); g.fillStyle = "#17211b"; g.fillRect(x, y, cw, ch);
+    g.save(); g.beginPath(); g.rect(x, y, cw, ch); g.clip(); g.fillStyle = no ? "#264a2e" : "#17211b"; g.fillRect(x, y, cw, ch);
+    if (no) for (let n = 0, h = 7 + Math.abs(q.gx * 31 + q.gy * 17); n < 26; n++) { h = h * 9301 % 233280 + 497; const tx = x + h / 233800 * cw; h = h * 9301 % 233280 + 497; g.fillStyle = n % 2 ? "#33663d" : "#1d3a24"; g.beginPath(); g.arc(tx, y + h / 233800 * ch, 3 + n % 3, 0, 6.29); g.fill(); }   // woods and meadows, so it does not look like a hole
     g.translate(x, y); g.scale(k, k); g.lineCap = "round"; g.lineJoin = "round"; if (town) land(q); g.strokeStyle = "#59606f";
     if (q.rd) for (const [cl, f] of q.rd) { g.lineWidth = STW[cl] * 1.3; g.beginPath(); for (let i = 0; i < f.length; i += 2) g.lineTo(f[i], f[i + 1]); g.stroke(); }
     else for (const [cl, , ids] of q.roads) { g.lineWidth = STW[cl] * 1.3; g.beginPath(); ids.forEach((i, n) => n ? g.lineTo(q.nodes[2 * i], q.nodes[2 * i + 1]) : g.moveTo(q.nodes[2 * i], q.nodes[2 * i + 1])); g.stroke(); }
     g.restore(); g.textAlign = "center";
-    if (no) { if (q.t) { g.fillStyle = "rgba(8,10,20,.6)"; g.fillRect(x + 10, y + ch / 2 - 8, cw - 20, 16); g.font = "700 9px Barlow, sans-serif"; g.fillStyle = q.t === "voda" ? "#9cc8ee" : "#9fe0b3"; g.fillText(q.t === "voda" ? Tx("VODA") : Tx("PARK"), x + cw / 2, y + ch / 2 + 3); } continue; }
+    if (no) { { g.fillStyle = "rgba(8,10,20,.6)"; g.fillRect(x + 10, y + ch / 2 - 8, cw - 20, 16); g.font = "700 9px Barlow, sans-serif"; g.fillStyle = q.t === "voda" ? "#9cc8ee" : "#9fe0b3"; g.fillText(q.t === "voda" ? Tx("VODA") : q.t ? Tx("PARK") : Tx("PRIRODA"), x + cw / 2, y + ch / 2 + 3); } continue; }
     g.fillStyle = au ? "rgba(52,160,90,.35)" : av ? "rgba(241,196,83,.10)" : "rgba(4,6,12," + (town ? .5 : .72) + ")"; g.fillRect(x, y, cw, ch);
     g.strokeStyle = cur ? "#f1c453" : au ? "#7ed39a" : av ? "rgba(241,196,83,.75)" : "rgba(120,130,150,.35)"; g.lineWidth = cur ? 3 : 1.5; g.setLineDash(av && !au && !cur ? [4, 3] : []); g.strokeRect(x + 1, y + 1, cw - 2, ch - 2); g.setLineDash([]);
     g.fillStyle = "rgba(8,10,20,.8)"; g.fillRect(x + 6, y + QCH / 2 - 20, QCW - 16, 36);
@@ -1893,7 +1894,7 @@ const CITY = (() => {
     }
     return {q:OUT, fill:FILL};
   }
-  return {query, build, bbox, parts};
+  return {query, build, bbox, parts, lat_};
 })();
 
 // ---------- Daily tasks and the gift for every day in a row (one set for all quarters and towns, by the phone's calendar) ----------
@@ -2290,9 +2291,14 @@ const CDB = (() => {
     put:rec => tx("readwrite", st => st.put(rec)).then(() => CDB.all()).then(a => Promise.all(a.slice(6).filter(x => !localStorage.getItem("lightThemUp.prog." + x.key) && !(CITYD && CDB.key(CITYD.lat, CITYD.lon) === x.key)).map(x => tx("readwrite", st => st.delete(x.key))))).catch(() => null),
     all:() => tx("readonly", st => st.getAll()).then(a => (a || []).sort((x, y) => y.t - x.t)).catch(() => [])};
 })();
+const cityClue = (c, all) => {   // two downloaded places called the same: add the name of a part, so they can be told apart
+  const f = x => trLat(x.name.split(",")[0]); if (!c.parts || !all.some(o => o.key !== c.key && f(o) === f(c))) return "";
+  const mid = c.parts.find(p => p.k === "my"); if (mid && mid.name) return ` (${mid.name})`;
+  const n = {}; for (const p of c.parts) if (p.name) n[p.name] = (n[p.name] || 0) + 1; const top = Object.keys(n).sort((a, b) => n[b] - n[a])[0]; return top ? ` (${top})` : ""; };
+const trLat = t => CITY.lat_(t).toLowerCase();
 async function cityRecent() {   // up to 3 buttons for the last downloaded towns
   const box = $("cityRecent"); if (!box) return; const a = (await CDB.all()).slice(0, 3); box.innerHTML = ""; box.hidden = !a.length;
-  for (const c of a) { const b = document.createElement("button"); b.type = "button"; b.className = "ghost"; b.textContent = c.name; b.onclick = () => cityLoad(c.lat, c.lon, c.name, c.cc); box.appendChild(b); }
+  for (const c of a) { const b = document.createElement("button"); b.type = "button"; b.className = "ghost"; b.textContent = c.name + cityClue(c, a); b.onclick = () => cityLoad(c.lat, c.lon, c.name, c.cc); box.appendChild(b); }
 }
 function cityLink(c) { const u = new URL(location.href); u.search = ""; u.hash = ""; u.searchParams.set("city", c.name); u.searchParams.set("lat", (+c.lat).toFixed(5)); u.searchParams.set("lon", (+c.lon).toFixed(5)); return u.toString(); }
 const CITY_HOSTS = ["https://overpass-api.de/api/interpreter", "https://lz4.overpass-api.de/api/interpreter", "https://z.overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
@@ -2429,20 +2435,38 @@ async function cityLoad(lat, lon, name, cc) {
     say(Tx`Gotovo: ${q.length} kvartova. Krećem…`); setTimeout(go, 600);
   } finally { $("cityGo").disabled = $("cityGeo").disabled = false; }
 }
+// ---------- Search results: which "Porto" is meant ----------
+// Nominatim also finds districts and provinces with a city's name. Their middle is somewhere in the countryside (Porto district: near Paredes, 30 km from Porto), so they are left out when a real place is found.
+const PLACE_T = {city:5, town:4, municipality:3, borough:3, village:3, suburb:3, city_district:3, quarter:2, neighbourhood:2, hamlet:2, locality:1, isolated_dwelling:1};
+const placeT = x => { const t = x.addresstype || x.type; return PLACE_T[t] ? t : PLACE_T[x.type] && x.class === "place" ? x.type : /^(place|boundary)$/.test(x.class) ? "region" : ""; };   // "" = a street, a building, a shop
+const placeKind = x => { const t = placeT(x); return t === "city" ? Tx("Veliki grad") : t === "town" ? Tx("Manji grad") : t === "municipality" ? Tx("Opština") : /^(village|hamlet|locality|isolated_dwelling)$/.test(t) ? Tx("Selo") : t === "region" ? Tx("Oblast") : t ? Tx("Deo grada") : ""; };
+const placeName = x => { const ad = x.address || {}, n = x.display_name.split(",")[0].trim(), up = /^(suburb|city_district|borough|quarter|neighbourhood)$/.test(placeT(x)) ? ad.city || ad.town : ""; return [n, up && up !== n ? up : ad.country || (x.display_name.split(",")[1] || "").trim()].filter(Boolean).join(", ").slice(0, 40); };
+function placeSort(list) {   // cities first, then by how well known the place is; the same place found twice (its point and its border) only once; at most 6
+  const real = list.filter(x => PLACE_T[placeT(x)]), rest = list.filter(x => placeT(x) === "region"), a = real.length ? real : rest.length ? rest : list, sc = x => (PLACE_T[placeT(x)] || 0) * .12 + (+x.importance || 0), out = [];
+  for (const x of a.slice().sort((p, q) => sc(q) - sc(p))) if (!out.some(o => o.display_name.split(",")[0] === x.display_name.split(",")[0] && Math.abs(o.lat - x.lat) < .05 && Math.abs(o.lon - x.lon) < .07)) out.push(x);
+  return out.slice(0, 6);
+}
 $("cityGo").onclick = async () => {
   const v = $("cityQ").value.trim(); if (!v) { $("cityMsg").textContent = Tx("Upiši ime mesta."); return; }
   $("cityQ").blur(); $("cityMsg").textContent = Tx("Tražim mesto…");   // close the phone keyboard so the answer below is visible
   const seeMsg = () => $("cityMsg").scrollIntoView({block:"nearest"}); seeMsg();
-  const short = x => (x.display_name || v).split(",").slice(0, 2).map(t => t.trim()).join(", ").slice(0, 40);
-  const pick = x => cityLoad(+x.lat, +x.lon, short(x), ((x.address || {}).country_code || "").toLowerCase());
+  const pick = async x => {
+    let name = placeName(x); const key = CDB.key(+x.lat, +x.lon), ad = x.address || {};
+    if ((await CDB.all()).some(c => c.name === name && c.key !== key && !(Math.abs(c.lat - x.lat) < .01 && Math.abs(c.lon - x.lon) < .015))) name = [name.split(",")[0], ad.county || ad.state || ad.region, ad.country].filter(Boolean).join(", ").slice(0, 60);   // another downloaded place has the same name: they must not mix in the table of towns
+    cityLoad(+x.lat, +x.lon, name, (ad.country_code || "").toLowerCase());
+  };
   try {
-    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=6&addressdetails=1&accept-language=" + (LANG === "sr" ? "sr-Latn,en" : LANG) + "&q=" + encodeURIComponent(v));
-    const a = (await r.json()).sort((x, y) => (/^(place|boundary)$/.test(y.class) ? 1 : 0) - (/^(place|boundary)$/.test(x.class) ? 1 : 0)); if (!a.length)   // towns and neighbourhoods first, single buildings last
+    const r = await fetch("https://nominatim.openstreetmap.org/search?format=json&limit=15&addressdetails=1&extratags=1&accept-language=" + (LANG === "sr" ? "sr-Latn,en" : LANG) + "&q=" + encodeURIComponent(v));
+    const a = placeSort(await r.json()); if (!a.length)
     { $("cityMsg").textContent = Tx("Ne nalazim to mesto. Probaj sa imenom grada, npr. „Kotež, Beograd”."); return; }
     if (a.length === 1) { pick(a[0]); return; }
     // several places with that name: let the player choose the right one
     const box = $("cityMsg"); box.textContent = Tx("Našao sam više mesta. Koje je tvoje?");
-    for (const x of a) { const b = document.createElement("button"); b.type = "button"; b.className = "ghost city-pick"; b.textContent = x.display_name.split(",").slice(0, 4).map(t => t.trim()).join(", "); b.onclick = () => pick(x); box.appendChild(b); }
+    for (const x of a) {
+      const b = document.createElement("button"), t = document.createElement("b"), sm = document.createElement("small"), pop = +((x.extratags || {}).population || "").replace(/\D/g, "");
+      b.type = "button"; b.className = "ghost city-pick"; t.textContent = x.display_name.split(",")[0].trim();
+      sm.textContent = [placeKind(x), pop ? Tx`${pop.toLocaleString(LANG)} stanovnika` : "", [...new Set(x.display_name.split(",").slice(1).map(t => t.trim()).filter(t => t && !/^[\d\s-]+$/.test(t)))].slice(-3).join(", ")].filter(Boolean).join(" · ");
+      b.append(t, sm); b.onclick = () => pick(x); box.appendChild(b); }
     seeMsg();
   } catch (e) { $("cityMsg").textContent = Tx("Pretraga ne radi bez interneta."); }
 };
@@ -2470,7 +2494,7 @@ function goMap(v, noSave) { if (S.started && !noSave) save(); try { localStorage
 $("mapBorca").onclick = () => { if (MAP) { goMap("fake"); return; } $("qbox").hidden = !$("qbox").hidden; if (!$("qbox").hidden) { drawQ(); $("qbox").scrollIntoView({block:"nearest"}); } };
 $("qmap").onclick = e => {
   const G = qGrid(), r = $("qmap").getBoundingClientRect(), x = (e.clientX - r.left) / r.width * G.nx * QCW + G.gx0 * QCW, y = (e.clientY - r.top) / r.height * G.ny * QCH + G.gy0 * QCH;
-  const q = G.qs.find(q => x >= q.gx * QCW && x < (q.gx + 1) * QCW && y >= q.gy * QCH && y < (q.gy + 1) * QCH); if (!q) return;
+  const q = G.qs.find(q => x >= q.gx * QCW && x < (q.gx + 1) * QCW && y >= q.gy * QCH && y < (q.gy + 1) * QCH); if (!q) { if (isMy({part:QPART})) $("qinfo").textContent = Tx("Ovde nema dovoljno kuća ili ulica, pa nema šta da se osvetli."); return; }
   if (MAP && q.id === MAP.id) { $("qinfo").textContent = Tx`Već si u kvartu ${qNum(q)} (${q.streets.slice(0, 2).join(", ")}). Dodirni dugme ispod.`; return; }
   if (!qAvail(q.id, meta())) { $("qinfo").textContent = Tx`Kvart ${qNum(q)} (${q.streets.slice(0, 2).join(", ")}) je zaključan. Automatizuj kvart pored njega da ga otvoriš.`; return; }
   if (q.lite) { cityOpen(q); return; }
