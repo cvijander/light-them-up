@@ -388,3 +388,27 @@ body.shop-open .tool.fx{touch-action:pan-y}   /* in the shop sheet the fixture c
 .next-q{position:absolute;left:8px;bottom:30px;z-index:4;max-width:calc(100% - 80px);min-height:44px;padding:6px 14px;border-radius:12px;border:1px solid var(--good);background:rgba(8,20,14,.88);color:#d8f5e1;font:700 14px/1.2 Barlow,sans-serif;cursor:pointer;text-align:left;box-shadow:0 0 14px rgba(126,211,154,.35)}
 @media (max-width:700px){.next-q{bottom:8px;left:6px;font-size:13px}}
 .firm .ad-off{color:var(--bad)}.firm-btns button:disabled{opacity:.6;cursor:default}
+/* Orders (Narudžbine): the button on the map and the panel */
+.nar-btn{position:absolute;left:8px;bottom:30px;z-index:4;min-height:44px;padding:6px 12px;border-radius:12px;border:1px solid var(--sodium);background:rgba(20,14,6,.88);color:#ffe2b4;font:700 14px/1.2 Barlow,sans-serif;cursor:pointer;display:flex;align-items:center;gap:7px;overflow:hidden}
+.nar-btn[hidden]{display:none}
+.nar-btn i{font-style:normal;min-width:20px;height:20px;line-height:20px;border-radius:10px;background:var(--sodium);color:#1c1206;font-size:13px;text-align:center}
+.nar-btn em{position:absolute;left:0;bottom:0;height:4px;background:var(--good)}
+.nar-btn.fresh{box-shadow:0 0 14px rgba(255,168,72,.6)}
+body.nar-on .next-q{bottom:82px}
+@media (max-width:700px){.nar-btn{bottom:8px;left:6px;font-size:13px}body.nar-on .next-q{bottom:60px}}
+.nar-h{font-family:var(--display);font-size:17px;margin-top:4px}
+.nar-o.on{border-color:var(--sodium)}
+.nar-w{display:flex;flex-wrap:wrap;gap:5px}
+.nar-w span{padding:3px 8px;border-radius:8px;background:rgba(255,255,255,.07);font-size:13px}
+.nar-w .ok{background:rgba(126,211,154,.2);color:var(--good)} .nar-w .no{background:rgba(255,107,91,.16);color:var(--bad)}
+.nar-b{display:flex;gap:6px} .nar-b .nar-open{flex:1;height:44px;color:var(--sodium);border-color:rgba(255,168,72,.55);font-weight:700} .nar-b .nar-no{height:44px}
+.nar-parts{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.nar-p{min-height:46px;padding:5px 8px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--ink);text-align:left;cursor:pointer;min-width:0}
+.nar-p b{display:block;font-size:13px;line-height:1.2} .nar-p b i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px} .nar-p.on{border-color:var(--sodium);box-shadow:0 0 0 1px var(--sodium) inset} .nar-p:disabled{opacity:.5;cursor:default}
+.nar-sum{display:grid;grid-template-columns:1.3fr 1.1fr 1.1fr .8fr;gap:3px;text-align:center;padding:6px 0}
+.nar-sum small{display:block;font-size:11.5px} .nar-foot{position:sticky;bottom:0;background:var(--panel2);padding-bottom:4px}
+.nar-sum b{font-size:15px;white-space:nowrap;font-variant-numeric:tabular-nums} .nar-st{color:#f1c453;font-size:14px;letter-spacing:-.5px} .nar-sum .pos{color:var(--good)} .nar-sum .neg{color:var(--bad)}
+.nar-go:disabled{background:var(--line);color:var(--muted);font-size:17px;cursor:default}
+.nar-un{display:grid;grid-template-columns:52px 1fr auto;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);font-size:13px;line-height:1.45;opacity:.75}
+.nar-un em{font-style:normal;font-weight:700;color:var(--sodium)} .nar-un.got{opacity:1;border-color:rgba(126,211,154,.5)} .nar-un.got em{color:var(--good)} .nar-un small{color:var(--muted)}
+@media (max-width:360px){.nar-sum b{font-size:13.5px}.nar-st{font-size:12.5px}}
