@@ -155,7 +155,7 @@ const ZONES2 = {
   ind:{key:"zInd", name:Tx("Industrijska zona"), r:[537, 357, 83, 216], cost:400, mult:1.6},
   cen:{key:"zCen", name:Tx("Centar · Šetalište"), r:[117, 357, 176, 216], cost:450, mult:1.4},
 };
-const hOn = h => (!h.plot || S.unlocked) && (!h.fac || S.zInd);
+const hOn = h => !h.gone && (!h.plot || S.unlocked) && (!h.fac || S.zInd);
 const inRect = (x, y, r) => x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3];
 const zoneAt = (x, y) => { for (const k in ZONES2) { const z = ZONES2[k]; if (S[z.key] && inRect(x, y, z.r)) return k; } return null; };
 // reputation as 1-5 stars, each level gives a perk
@@ -264,7 +264,69 @@ function qAvail(id, m) {   // every part has its own first quarter; after that, 
   }
   return !same.some(k => m.started.includes(k) || m.auto[k]);
 }
+// ---------- A free lot for the service depot or the generator in a downloaded town ----------
+// true if rectangle r (grown by pad) touches the real outline of polygon f, not just its bounding box
+function rectHitsPoly(r, f, pad = 0) {
+  const x0 = r[0] - pad, y0 = r[1] - pad, x1 = r[0] + r[2] + pad, y1 = r[1] + r[3] + pad; let a0 = 1e9, b0 = 1e9, a1 = -1e9, b1 = -1e9;
+  for (let i = 0; i < f.length; i += 2) { const x = f[i], y = f[i + 1]; if (x > x0 && x < x1 && y > y0 && y < y1) return true; a0 = Math.min(a0, x); a1 = Math.max(a1, x); b0 = Math.min(b0, y); b1 = Math.max(b1, y); }
+  if (a1 < x0 || a0 > x1 || b1 < y0 || b0 > y1) return false;
+  if (ptIn(x0, y0, f) || ptIn((x0 + x1) / 2, (y0 + y1) / 2, f)) return true;
+  for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) {   // an edge that runs through the rectangle (clipped to it)
+    const dx = f[i] - f[j], dy = f[i + 1] - f[j + 1]; let t0 = 0, t1 = 1, ok = true;
+    for (const [p, q] of [[-dx, f[j] - x0], [dx, x1 - f[j]], [-dy, f[j + 1] - y0], [dy, y1 - f[j + 1]]]) { if (!p) { if (q < 0) ok = false; } else if (p < 0) t0 = Math.max(t0, q / p); else t1 = Math.min(t1, q / p); }
+    if (ok && t0 < t1) return true;
+  }
+  return false;
+}
+// how much of rectangle r lies in a park, grass, pitch or garden (type 2 = a paved square, which counts apart)
+function greenShare(r, green) {
+  let g = 0, sq = 0; const gs = green.filter(([, f]) => rectHitsPoly(r, f));
+  if (gs.length) for (let i = 0; i < 5; i++) for (let j = 0; j < 7; j++) { const x = r[0] + r[2] * (i + .5) / 5, y = r[1] + r[3] * (j + .5) / 7; if (gs.some(([t, f]) => t !== 2 && ptIn(x, y, f))) g++; else if (gs.some(([t, f]) => t === 2 && ptIn(x, y, f))) sq++; }
+  return [g / 35, sq / 35];
+}
+// q: {nodes, roads, bldg, green}. Never in a park while any other lot by a street exists; best next to the streets the vans can really drive, taking down as few houses as possible.
+function findLot(q, w, h, prefer, avoid) {
+  const N = q.nodes, P = i => [N[2 * i], N[2 * i + 1]], up = N.map((_, i) => i), root = i => { while (up[i] !== i) i = up[i] = up[up[i]]; return i; }, vis = p => p[0] > -VIS_M && p[0] < W + VIS_M && p[1] > -VIS_M && p[1] < H + VIS_M;
+  const segs = [], len = {}; for (const [cl, , ids] of q.roads) for (let n = 1; n < ids.length; n++) { const a = P(ids[n - 1]), b = P(ids[n]), on = vis(a) && vis(b); if (on) up[root(ids[n - 1])] = root(ids[n]); segs.push({a, b, cl, on, n:ids[n], hw:STW[cl] / 2}); }
+  for (const s of segs) if (s.on && s.cl >= 1) { const k = root(s.n); len[k] = (len[k] || 0) + Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]); }
+  const best0 = Object.keys(len).sort((a, b) => len[b] - len[a])[0];
+  for (const s of segs) s.net = s.on && String(root(s.n)) === best0;
+  const area = f => { let a = 0; for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) a += f[j] * f[i + 1] - f[i] * f[j + 1]; return Math.abs(a) / 2; };
+  const gap = (x, y, s) => { const n = Math.max(1, Math.floor(Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]) / 5)); let d = 1e9; for (let k = 0; k <= n; k++) { const px = s.a[0] + (s.b[0] - s.a[0]) * k / n, py = s.a[1] + (s.b[1] - s.a[1]) * k / n; d = Math.min(d, Math.hypot(Math.max(x - px, 0, px - x - w), Math.max(y - py, 0, py - y - h))); } return d - s.hw; };
+  let best = null;
+  for (let x = 12; x < W - w - 12; x += 8) for (let y = 70; y < H - h - 60; y += 8) {
+    if (avoid.some(o => !(x + w < o[0] - 8 || x > o[0] + o[2] + 8 || y + h < o[1] - 8 || y > o[1] + o[3] + 8))) continue;
+    let road = 1e9, net = 1e9, bad = false;
+    for (const s of segs) { if (Math.max(s.a[0], s.b[0]) < x - 50 || Math.min(s.a[0], s.b[0]) > x + w + 50 || Math.max(s.a[1], s.b[1]) < y - 50 || Math.min(s.a[1], s.b[1]) > y + h + 50) continue;
+      const d = gap(x, y, s); if (d < 4) { bad = true; break; } if (s.cl >= 1) { road = Math.min(road, d); if (s.net) net = Math.min(net, d); } }
+    if (bad || road > 26) continue;
+    const r = [x, y, w, h], near = Math.hypot(x + w / 2 - prefer[0], y + h / 2 - prefer[1]) / 60, base = near + road / 4 + (net > 26 ? 300 : 0);
+    if (best && base >= best[0]) continue;
+    const [g, sq] = greenShare(r, q.green); let sc = base + (g ? 2000 + g * 1000 : 0) + sq * 30;
+    if (best && sc >= best[0]) continue;
+    for (const b of q.bldg) if (rectHitsPoly(r, b[1], 5)) sc += 2 + area(b[1]) / 400;
+    if (!best || sc < best[0]) best = [sc, r];
+  }
+  return best && best[1];
+}
+function gateOf(dep, q) {   // the point on the nearest street where the vans leave the lot
+  const x = dep[0] + dep[2] / 2, y = dep[1] + dep[3] / 2; let b = null;
+  for (const [cl, , ids] of q.roads) if (cl >= 1) for (let n = 1; n < ids.length; n++) { const ax = q.nodes[2 * ids[n - 1]], ay = q.nodes[2 * ids[n - 1] + 1], dx = q.nodes[2 * ids[n]] - ax, dy = q.nodes[2 * ids[n] + 1] - ay, t = cl2(((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1), 0, 1), d = Math.hypot(x - ax - dx * t, y - ay - dy * t); if (!b || d < b[0]) b = [d, [ax + dx * t, ay + dy * t]]; }
+  return b && b[1];
+}
+const lmRects = lm => (lm || []).map(l => { const f = l[4].length ? l[4] : [l[2] - 15, l[3] - 15, l[2] + 15, l[3] + 15]; let a = 1e9, b = 1e9, c = -1e9, d = -1e9; for (let i = 0; i < f.length; i += 2) { a = Math.min(a, f[i]); c = Math.max(c, f[i]); b = Math.min(b, f[i + 1]); d = Math.max(d, f[i + 1]); } return [a, b, c - a, d - b]; });
+// A town downloaded before this rule can have its depot or generator in a park. They move when the quarter opens (always to the same lot), so the player keeps the town and all progress.
+function leavePark() {
+  const inPark = r => greenShare(r, MAP.green)[0] > 0, spots = MAP.spots.filter(Boolean).map(s => [s[0] - 18, s[1] - 16, 36, 30]), lm = lmRects(MAP.lm), moved = [];
+  for (const [k, w, h, prefer] of [["depot", 66, 112, [W - 60, 160]], ["gen", 50, 112, [60, 160]]]) {
+    if (!inPark(MAP[k])) continue;
+    const r = findLot(MAP, w, h, prefer, [MAP[k === "gen" ? "depot" : "gen"], ...spots, ...lm]); if (!r || inPark(r)) continue;
+    MAP[k] = r; moved.push(r); if (k === "depot") MAP.depotPt = gateOf(r, MAP) || MAP.depotPt;
+  }
+  return moved;
+}
 function buildMap() {
+  const lots = TOWN ? leavePark() : [];
   const N = MAP.nodes;
   for (let i = 0; i < N.length; i += 2) { MN.push({x:N[i], y:N[i + 1]}); MADJ.push([]); MADJV.push([]); }
   for (const [cl, name, ids] of MAP.roads) for (let k = 1; k < ids.length; k++) {
@@ -286,22 +348,22 @@ function buildMap() {
     for (const g of MSEG) g.ok = MOK[g.a] && MADJV[g.a].some(([v]) => v === g.b); break; }
   const box = f => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, A = 0, cx = 0, cy = 0; for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) { x0 = Math.min(x0, f[i]); y0 = Math.min(y0, f[i + 1]); x1 = Math.max(x1, f[i]); y1 = Math.max(y1, f[i + 1]); A += f[j] * f[i + 1] - f[i] * f[j + 1]; cx += f[i]; cy += f[i + 1]; } return {x0, y0, x1, y1, A:Math.abs(A) / 2, cx:cx / (f.length / 2), cy:cy / (f.length / 2)}; };
   for (const [t, f] of MAP.green) { const b = box(f); if (!t && b.A > 5000) PARKS.push({f, ...b}); }
-  for (const [k, f, lv, col] of MAP.bldg) BLD.push({k, f, lv:lv || 0, col:col || "", ...box(f)});   // lv, col: real levels and colour from OpenStreetMap (downloaded towns, when mapped)
+  for (const [k, f, lv, col] of MAP.bldg) BLD.push({k, f, lv:lv || 0, col:col || "", gone:lots.some(r => rectHitsPoly(r, f, 5)), ...box(f)});   // lv, col: real levels and colour from OpenStreetMap (downloaded towns, when mapped)
   GENP.x = MAP.gen[0]; GENP.y = MAP.gen[1]; GOFF.x = GENP.x - 6; GOFF.y = GENP.y - 100; DEPR.x = MAP.depot[0]; DEPR.y = MAP.depot[1];
   DEPOT.x = MAP.depotPt[0]; DEPOT.y = MAP.depotPt[1];
   { const c = {x:DEPR.x + MAP.depot[2] / 2, y:DEPR.y + MAP.depot[3] / 2}, g = mproj(DEPOT), n = mproj(c);   // the gate must be on the vans' network and on the screen, else they leave the quarter or cross grass to reach it
     if (n && n.d < 110 && (!g || g.d > 2 || DEPOT.x < 0 || DEPOT.x > W || DEPOT.y < 0 || DEPOT.y > H)) { DEPOT.x = n.x; DEPOT.y = n.y; } }
   MAP.spots.forEach((p, i) => { if (p && SPOTS[i]) { SPOTS[i].x = p[0]; SPOTS[i].y = p[1]; } });
-  CARS.length = 0; for (const [x, y, ang, col] of MAP.cars) CARS.push({x, y, v:0, ang, col}); CARS.curbed = false;
+  CARS.length = 0; for (const [x, y, ang, col] of MAP.cars) if (!lots.some(r => x > r[0] - 12 && x < r[0] + r[2] + 12 && y > r[1] - 12 && y < r[1] + r[3] + 12)) CARS.push({x, y, v:0, ang, col}); CARS.curbed = false;
   // houses: real buildings inside the quarter, apartment blocks count more
   const roofs = ["#5a3b33", "#4b4f5c", "#5d4a36", "#3f4a45", "#6a4a3f", "#4a3e52"], flats = ["#6c6487", "#5f6b80", "#6e5f78"];
   let wsum = 0;
   for (const b of BLD) {
     if (b.k < 1 || b.A < 150) continue;
     if (b.cx < 8 || b.cx > W - 8 || b.cy < 8 || b.cy > H - 8) { const r = Math.abs(Math.round(b.cx * 7 + b.cy * 13)); b.roof = b.col ? mute(b.col) : b.k === 2 ? flats[r % flats.length] : roofs[r % roofs.length]; continue; }   // just outside the quarter: real colour and height, but not a game house
-    const wt = cl2(b.A / 1400, .5, 3); wsum += wt;
+    const wt = cl2(b.A / 1400, .5, 3); if (!b.gone) wsum += wt;
     b.house = houses.length;
-    houses.push({id:houses.length, k:b.k, lv:b.lv, x:b.x0, y:b.y0, w:b.x1 - b.x0, h:b.y1 - b.y0, cx:b.cx, cy:b.cy, poly:b.f, wt, plot:false, roof:(() => { const r = b.k === 2 ? flats[srand() * flats.length | 0] : roofs[srand() * roofs.length | 0]; return b.col ? mute(b.col) : r; })(), lit:0, glow:0, sat:0,
+    houses.push({id:houses.length, gone:b.gone, k:b.k, lv:b.lv, x:b.x0, y:b.y0, w:b.x1 - b.x0, h:b.y1 - b.y0, cx:b.cx, cy:b.cy, poly:b.f, wt, plot:false, roof:(() => { const r = b.k === 2 ? flats[srand() * flats.length | 0] : roofs[srand() * roofs.length | 0]; return b.col ? mute(b.col) : r; })(), lit:0, glow:0, sat:0,
       win:[srand() > .3, srand() > .3, srand() > .5, srand() > .4]});
   }
   HOUSE_K = (wsum ? 60 / wsum : 1) * (IZ_PAY[MAP.style] || 1);
@@ -316,6 +378,8 @@ function buildMap() {
       slots.push({id:slots.length, x:p.x, y:p.y, rx:r.x, ry:r.y, bx:p.x, by:p.y, axis:"s", sg:i, side:sd, plot:false, zone:"ulica", district:DIST0, lamp:null, job:null, off:!g.ok});   // off: the van can't reach it (hidden; the slot keeps its number for old saves)
     }
   });
+  for (let i = BLD.length - 1; i >= 0; i--) if (BLD[i].gone) BLD.splice(i, 1);   // houses that made room for a moved depot: gone only now, because saves know lamp spots and houses by number
+  if (TOWN) for (const s of slots) if (lots.some(r => s.x > r[0] - 4 && s.x < r[0] + r[2] + 4 && s.y > r[1] - 4 && s.y < r[1] + r[3] + 4)) s.off = true;
   if (TOWN) {   // a downloaded town: fewer, stronger lamps. Keep the spots at crossings and on bigger streets, at least TOWN_GAP apart; the rest are hidden
     const deg = MN.map((p, i) => MADJV[i].length), keep = [];
     const prio = s => { const g = MSEG[s.sg]; let c = 99; for (const k of [g.a, g.b]) if (deg[k] >= 3) c = Math.min(c, Math.hypot(MN[k].x - s.x, MN[k].y - s.y)); return c - g.cl * 25; };
@@ -987,7 +1051,7 @@ function litAt(x, y, k, on) {
   return false;
 }
 const byPark = s => { const d = 20; return [[0, 0], [d, 0], [-d, 0], [0, d], [0, -d]].some(([dx, dy]) => MAP ? inParkMap(s.x + dx, s.y + dy) : s.x + dx > PARK[0] && s.x + dx < PARK[0] + PARK[2] && s.y + dy > PARK[1] && s.y + dy < PARK[1] + PARK[3]); };
-function houseNear(s) { let b = null, bd = 1e9; for (const h of houses) { const d = Math.hypot(h.cx - s.x, h.cy - s.y); if (d < bd) { bd = d; b = h; } } return b; }
+function houseNear(s) { let b = null, bd = 1e9; for (const h of houses) { if (h.gone) continue; const d = Math.hypot(h.cx - s.x, h.cy - s.y); if (d < bd) { bd = d; b = h; } } return b; }
 // Around the industry zone (a ring this wide outside it) residents are used to strong factory light: LED is fine there too,
 // so the zone edge is not a line where every other lamp must be a different style.
 const IND_RING = MAP ? 90 : 0;   // real maps only: the main invented quarter keeps its sharp factory block
@@ -1638,8 +1702,6 @@ const CITY = (() => {
   function inPoly(x, y, P) { let r = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) r = !r; } return r; }
   function dseg(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)); return [hyp(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy), t]; }
   function rectD(r, a, b) { const [x, y, w, h] = r, n = Math.max(1, Math.floor(dist2(a, b) / 5)); let best = 1e9; for (let k = 0; k <= n; k++) { const px = a[0] + (b[0] - a[0]) * k / n, py = a[1] + (b[1] - a[1]) * k / n, dx = Math.max(x - px, 0, px - (x + w)), dy = Math.max(y - py, 0, py - (y + h)); best = Math.min(best, hyp(dx, dy)); } return best; }
-  const pbox = f => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let i = 0; i < f.length; i += 2) { x0 = Math.min(x0, f[i]); x1 = Math.max(x1, f[i]); y0 = Math.min(y0, f[i + 1]); y1 = Math.max(y1, f[i + 1]); } return [x0, y0, x1, y1]; };
-  const overlap = (r, f, m = 4) => { const [x0, y0, x1, y1] = pbox(f); return !(x1 < r[0] - m || x0 > r[0] + r[2] + m || y1 < r[1] - m || y0 > r[1] + r[3] + m); };
   const areaF = f => { let a = 0; const n = f.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; a += f[2 * i] * f[2 * j + 1] - f[2 * j] * f[2 * i + 1]; } return Math.abs(a) / 2; };
   let seed = 1; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
@@ -1713,20 +1775,7 @@ const CITY = (() => {
       // depot, generator, kiosk, bus stop, parked cars (same rules as Borča)
       const main = segs.filter(s => s[3] >= 1);
       if (!main.length) continue;
-      const lmr = lm.map(l => { const f = l[4].length ? l[4] : [l[2] - 15, l[3] - 15, l[2] + 15, l[3] + 15]; const [a, b, c, d] = pbox(f); return [a, b, c - a, d - b]; });
-      const place = (w, h, prefer, avoid) => {
-        let best = null;
-        for (let x = 12; x < QW - w - 12; x += 8) for (let y = 70; y < QH - h - 60; y += 8) {
-          const r = [x, y, w, h];
-          if (segs.some(([a, b, , cl]) => !(Math.max(a[0], b[0]) < x - 40 || Math.min(a[0], b[0]) > x + w + 40 || Math.max(a[1], b[1]) < y - 40 || Math.min(a[1], b[1]) > y + h + 40) && rectD(r, a, b) < STW_[cl] / 2 + 4)) continue;
-          if (avoid.some(o => !(x + w < o[0] - 8 || x > o[0] + o[2] + 8 || y + h < o[1] - 8 || y > o[1] + o[3] + 8))) continue;
-          let road = 1e9; for (const [a, b, , cl] of main) road = Math.min(road, rectD(r, a, b) - STW_[cl] / 2); if (road > 26) continue;
-          let cover = 0; for (const [, f] of bl) if (overlap(r, f)) cover += areaF(f);
-          const sc = cover / 400 + road / 4 + hyp(x + w / 2 - prefer[0], y + h / 2 - prefer[1]) / 60;
-          if (!best || sc < best[0]) best = [sc, r];
-        }
-        return best && best[1];
-      };
+      const lmr = lmRects(lm), lotQ = {nodes:NO.flat(), roads:R, bldg:bl, green:gr}, place = (w, h, prefer, avoid) => findLot(lotQ, w, h, prefer, avoid);
       const dep = place(66, 112, [QW - 60, 160], lmr); if (!dep) continue;
       const gen = place(50, 112, [60, 160], [dep, ...lmr]); if (!gen) continue;
       const c = [dep[0] + dep[2] / 2, dep[1] + dep[3] / 2]; let bp = null;
@@ -1757,7 +1806,7 @@ const CITY = (() => {
         cars.push([Math.round(x * 10) / 10, Math.round(y * 10) / 10, Math.round(Math.atan2(uy, ux) * 1000) / 1000, cols[cars.length]]);
       }
       const clear = [dep, gen, ...[kiosk, bus].filter(Boolean).map(s => [s[0] - 18, s[1] - 16, 36, 30])];
-      bl = bl.filter(b => !clear.some(r => overlap(r, b[1], 5)));
+      bl = bl.filter(b => !clear.some(r => rectHitsPoly(r, b[1], 5)));
       const top = [...names.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => e[0]);
       OUT.push({v:CITY_V, id:idBase + OUT.length, gx:gxBase + i, gy:j, part:"my", lm, name:`Kvart ${OUT.length + 1}`, streets:top.length ? top : ["ulice bez imena"], nodes:NO.flat(), roads:R, bldg:bl, green:gr, water:wa, foot:fo, border:[], depot:dep, gen, depotPt:bp[1], depotAng:Math.round(bp[2] * 1000) / 1000, spots:[kiosk, bus], cars});
     }
