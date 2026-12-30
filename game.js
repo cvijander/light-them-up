@@ -578,10 +578,7 @@ function drawBgMap(c) {
   c.fillStyle = "#3a3f47"; c.fillRect(548, 104, 66, 112);
   c.strokeStyle = "#d8d2b8"; c.lineWidth = 1;
   for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(552, 128 + i * 22); c.lineTo(610, 128 + i * 22); c.stroke(); }   // four bays, one for each van
-  { const o = box3(c, 548, 104, 66, 20, 14 * (ISO ? 1.5 : 1), "#5d6a7a");   // the service garage: roller doors on the front, the name on the roof
-    for (let i = 0; i < 3; i++) { const x0 = 552 + i * 21, x1 = x0 + 16; c.fillStyle = "#3b4350"; c.beginPath(); c.moveTo(x0, 124); c.lineTo(x1, 124); c.lineTo(x1 + o.x * .75, 124 + o.y * .75); c.lineTo(x0 + o.x * .75, 124 + o.y * .75); c.closePath(); c.fill();
-      c.strokeStyle = "rgba(0,0,0,.35)"; c.lineWidth = .6; for (let t = .15; t < .75; t += .12) { c.beginPath(); c.moveTo(x0 + o.x * t, 124 + o.y * t); c.lineTo(x1 + o.x * t, 124 + o.y * t); c.stroke(); } }
-    c.fillStyle = "#cfd5df"; c.font = "700 11px Barlow Condensed, sans-serif"; c.textAlign = "center"; c.fillText(Tx("SERVIS"), 581 + o.x, 118 + o.y); }
+  drawHQ(c, false);
   c.restore();
 }
 let gridPts = null, gridBy = -1;
@@ -1032,10 +1029,7 @@ function drawBg() {
   c.fillStyle = "#3a3f47"; c.fillRect(548, 104, 66, 112);
   c.strokeStyle = "#d8d2b8"; c.lineWidth = 1;
   for (let i = 0; i < 5; i++) { c.beginPath(); c.moveTo(552, 128 + i * 22); c.lineTo(610, 128 + i * 22); c.stroke(); }   // four bays, one for each van
-  { const o = box3(c, 548, 104, 66, 20, 14 * (ISO ? 1.5 : 1), "#5d6a7a");   // the service garage: roller doors on the front, the name on the roof
-    for (let i = 0; i < 3; i++) { const x0 = 552 + i * 21, x1 = x0 + 16; c.fillStyle = "#3b4350"; c.beginPath(); c.moveTo(x0, 124); c.lineTo(x1, 124); c.lineTo(x1 + o.x * .75, 124 + o.y * .75); c.lineTo(x0 + o.x * .75, 124 + o.y * .75); c.closePath(); c.fill();
-      c.strokeStyle = "rgba(0,0,0,.35)"; c.lineWidth = .6; for (let t = .15; t < .75; t += .12) { c.beginPath(); c.moveTo(x0 + o.x * t, 124 + o.y * t); c.lineTo(x1 + o.x * t, 124 + o.y * t); c.stroke(); } }
-    c.fillStyle = "#cfd5df"; c.font = "700 11px Barlow Condensed, sans-serif"; c.textAlign = "center"; c.fillText(Tx("SERVIS"), 581 + o.x, 118 + o.y); }
+  drawHQ(c, false);
 
 }
 
@@ -4042,6 +4036,7 @@ function narMake() {   // a new customer; the wishes can always be met with part
   return {id:N.id++, c:c.id, w, n, b:Math.round(n * best * rnd(1.2, 1.45) / 5) * 5, until:S.night + NAR_KEEP};
 }
 const narOpen = () => S.started && !tut && (narF.done > 0 || S.night > 1 || S.t > 40);
+let hqNew = 0;   // the building just grew: show it after the "new level" window
 let narGap = 0, narNews = null;   // narNews: the level reached, shown in a window as soon as nothing else is open
 function narTick(dt) {
   if (!narOpen()) return; const N = S.nar;
@@ -4074,7 +4069,7 @@ function narDone(w) {
   const lv = narLv(); recSet(r => { r.nar = narF.done; r.nar5 = narF.five; r.narLv = lv; }); dailyInc("order");
   SFX.coin(); const h = w.h != null && houses[w.h]; if (h) float(h.cx, h.cy - 20, `+${fmtK(w.profit)} $`, "#7ed39a", true);
   banner(`${c.ico} ${c.name}: ${starStr(w.st)}`, (w.st === 5 ? Tx("Oduševljeni su, hvale te svima!") : w.st === 4 ? Tx("Zadovoljni su poslom.") : w.st === 3 ? Tx("Može, ali nije baš ono što su tražili.") : Tx("Nisu zadovoljni, neće te preporučiti.")) + " " + Tx`Zarada +${fmtK(w.profit)} $, preporuke +${rec}.`);
-  if (lv > lv0) narNews = lv;
+  if (lv > lv0) { narNews = lv; if (hqOn() && hqAt(lv) > hqAt(lv0)) { hqNew = 1; drawBg(); } }
   save();
 }
 const narUnlocks = lv => {   // everything that opens at this firm level
@@ -4082,6 +4077,7 @@ const narUnlocks = lv => {   // everything that opens at this firm level
   for (const f of NAR_F) if (f.lv === lv && lv > 1) L.push("💡 " + Tx`Nova lampa: ${f.name}`);
   for (const b of NAR_B) if (b.lv === lv && lv > 1) L.push("🔆 " + Tx`Nova sijalica: ${b.name}`);
   if (lv > 1 && narSlots(lv) > narSlots(lv - 1)) L.push("👷 " + Tx`Nova ekipa: ${narSlots(lv)} posla odjednom`);
+  if (lv > 1 && hqOn() && hqAt(lv) > hqAt(lv - 1)) L.push("🏢 " + Tx`Tvoja zgrada raste: ${hqNames()[hqAt(lv)]}`);
   if (lv > 10) L.push("📈 " + Tx("Najveći poslovi još 12% veći"));
   return L;
 };
@@ -4127,7 +4123,7 @@ function narUI() {   // the button on the map, and the "new level" window
 }
 $("btnNar").onclick = narShow; $("narClose").onclick = narHide;
 $("orders").addEventListener("click", e => { if (e.target === $("orders")) narHide(); });
-$("narUpOk").onclick = () => { $("narUp").hidden = true; S.paused = narUpWas; setPauseLabel(); };
+$("narUpOk").onclick = () => { $("narUp").hidden = true; S.paused = narUpWas; setPauseLabel(); if (hqNew) { hqNew = 0; showAt(DEPR.x + 33, DEPR.y + 20); } };
 $("narBody").addEventListener("click", e => {
   const b = e.target.closest("button"), box = e.target.closest("[data-o]"); if (!b || b.disabled || !box) return; const id = +box.dataset.o;
   if (b.classList.contains("nar-open")) narSel = {o:id, f:"fe", b:"ob"};
@@ -4146,6 +4142,59 @@ function narLoad(d) {   // a save from before orders, or a damaged one, starts w
   return {...n, id:num(o.id) ? o.id : 1, t:num(o.t) ? o.t : n.t, fresh:o.fresh ? 1 : 0,
     offers:(Array.isArray(o.offers) ? o.offers : []).filter(x => good(x) && Array.isArray(x.w) && x.w.length && x.w.every(w => NAR_WISH[w]) && num(x.n) && num(x.b) && num(x.until)),
     work:(Array.isArray(o.work) ? o.work : []).filter(x => good(x) && num(x.p) && x.t > 0 && num(x.profit) && NAR_REC[x.st] != null)};
+}
+
+// ---------- The company building: the service garage grows with the firm level (Narudžbine) ----------
+// It only grows upward: the lot, the bays and the gate stay as they are, so it can never reach a street or a park.
+// The main invented quarter keeps the plain garage until Borko agrees (HQ.inv).
+const HQ = {inv:false};
+const HQ_ST = [   // lv = firm level, h = height of the garage part, up = floors above it, col = walls
+  {lv:1, h:14, up:0, col:"#5d6a7a"}, {lv:2, h:15, up:0, col:"#b5733a"}, {lv:3, h:15, up:1, col:"#b5733a"}, {lv:5, h:15, up:3, col:"#a8845c"},
+  {lv:7, h:16, up:5, col:"#5f7f9c"}, {lv:9, h:16, up:7, col:"#4f7396"}, {lv:10, h:16, up:9, col:"#3f6790"}];
+const HQ_FL = 6.5;   // height of one floor
+const hqNames = () => [Tx("Garaža"), Tx("Radionica"), Tx("Servisni centar"), Tx("Kancelarije"), Tx("Poslovna zgrada"), Tx("Visoka zgrada"), Tx("Centrala firme")];
+const hqAt = lv => HQ_ST.reduce((a, s, i) => lv >= s.lv ? i : a, 0);
+const hqOn = () => !!MAP || HQ.inv;
+const hqStage = () => hqOn() ? hqAt(narLv()) : 0;
+function drawHQ(c, lit) {   // in the coordinates of the invented quarter's lot; lit = only what shines at night
+  const i = hqStage(), T = HQ_ST[i], k = ISO ? 1.5 : 1, X0 = 548, Y0 = 104, w = 66, h = 20, Y1 = Y0 + h, z = T.h * k, o = up(z);
+  const wall = (x0, x1, y, b, t0, t1) => { const p = up(b + t0), q = up(b + t1); c.beginPath(); c.moveTo(x0 + p.x, y + p.y); c.lineTo(x1 + p.x, y + p.y); c.lineTo(x1 + q.x, y + q.y); c.lineTo(x0 + q.x, y + q.y); c.closePath(); c.fill(); };
+  const side = (x, y0, y1, b, t0, t1) => { const p = up(b + t0), q = up(b + t1); c.beginPath(); c.moveTo(x + p.x, y0 + p.y); c.lineTo(x + p.x, y1 + p.y); c.lineTo(x + q.x, y1 + q.y); c.lineTo(x + q.x, y0 + q.y); c.closePath(); c.fill(); };
+  if (!lit) {
+    box3(c, X0, Y0, w, h, z, T.col);
+    for (let d = 0; d < 3; d++) { const x0 = 552 + d * 21, x1 = x0 + 16; c.fillStyle = i ? "#e6e9ee" : "#3b4350"; wall(x0, x1, Y1, 0, 0, z * .75);   // roller doors
+      c.strokeStyle = i ? "rgba(0,0,0,.18)" : "rgba(0,0,0,.35)"; c.lineWidth = .6; for (let t = .15; t < .75; t += .12) { c.beginPath(); c.moveTo(x0 + o.x * t, Y1 + o.y * t); c.lineTo(x1 + o.x * t, Y1 + o.y * t); c.stroke(); } }
+    if (i) { c.fillStyle = "#ffa848"; wall(X0, X0 + w, Y1, 0, z * .82, z * .95); side(X0 + w, Y0, Y1, 0, z * .82, z * .95); }   // the firm's orange stripe
+  }
+  let top = z, x0 = X0, x1 = X0 + w;
+  if (T.up) {   // offices on top of the garage, set back a little
+    x0 = X0 + 5; x1 = X0 + w - 5; const y0 = Y0 + 1, y1 = Y1 - 2, H = T.up * HQ_FL * k, glass = i >= 4;
+    if (!lit) { c.save(); c.translate(o.x, o.y); box3(c, x0, y0, x1 - x0, y1 - y0, H, T.col); c.restore(); }
+    for (let f = 0; f < T.up; f++) { const a = (f + .28) * HQ_FL * k, b = (f + .82) * HQ_FL * k;
+      for (let n = 0; n < 7; n++) { const u = x0 + 2.5 + n * 7.4; if (lit) { if ((f * 5 + n * 3) % 7 > 4) continue; c.fillStyle = "rgba(255,214,130,.9)"; } else c.fillStyle = glass ? "rgba(168,208,236,.85)" : "rgba(38,46,60,.85)"; wall(u, u + (glass ? 6.4 : 4.6), y1, z, a, b); }
+      for (let n = 0; n < 2; n++) { const v = y0 + 2 + n * 7.5; if (lit) { if ((f * 3 + n) % 4 > 2) continue; c.fillStyle = "rgba(255,200,115,.75)"; } else c.fillStyle = glass ? "rgba(120,160,192,.85)" : "rgba(28,34,46,.85)"; side(x1, v, v + 5.5, z, a, b); } }
+    top = z + H;
+  }
+  const q = up(top), cx = (x0 + x1) / 2, cy = Y0 + 10;
+  if (i === HQ_ST.length - 1) {   // the headquarters carries a big lamp on the roof
+    const m = up(top + 13 * k), bx = x1 - 7; if (!lit) { c.strokeStyle = "#cfd5df"; c.lineWidth = 1.6; c.beginPath(); c.moveTo(bx + q.x, cy + q.y); c.lineTo(bx + m.x, cy + m.y); c.stroke(); }
+    if (lit) { const g = c.createRadialGradient(bx + m.x, cy + m.y, 0, bx + m.x, cy + m.y, 26); g.addColorStop(0, "rgba(255,214,120,.75)"); g.addColorStop(1, "rgba(255,214,120,0)"); c.fillStyle = g; c.beginPath(); c.arc(bx + m.x, cy + m.y, 26, 0, 6.29); c.fill(); }
+    c.fillStyle = lit ? "#fff1c4" : "#ffe2a0"; c.beginPath(); c.arc(bx + m.x, cy + m.y, 3.6, 0, 6.29); c.fill();
+  }
+  if (!lit || i) { c.fillStyle = lit ? "#ffc46b" : i ? "#fff" : "#cfd5df"; c.font = "700 11px Barlow Condensed, sans-serif"; c.textAlign = "center"; c.fillText(Tx("SERVIS"), cx + q.x, cy + 4 + q.y); }
+}
+function hqNight() { if (S.phase !== "night" || !hqStage()) return; ctx.save(); ctx.translate(DEPR.x - 548, DEPR.y - 104); drawHQ(ctx, true); ctx.restore(); }
+function hqBehind(fn) {   // people and cars passing behind the tower are hidden by it, not drawn over its windows
+  const T = HQ_ST[hqStage()]; if (!T.up) { fn(); return; }
+  const k = ISO ? 1.5 : 1, a = up(T.h * k), b = up((T.h + T.up * HQ_FL) * k), x0 = DEPR.x + 5, x1 = DEPR.x + 61, y0 = DEPR.y + 1, y1 = DEPR.y + 18;
+  ctx.save(); ctx.beginPath(); ctx.rect(-4000, -4000, 9000, 9000);
+  [[x0 + a.x, y1 + a.y], [x1 + a.x, y1 + a.y], [x1 + a.x, y0 + a.y], [x1 + b.x, y0 + b.y], [x0 + b.x, y0 + b.y], [x0 + b.x, y1 + b.y]].forEach(([x, y], i) => i ? ctx.lineTo(x, y) : ctx.moveTo(x, y)); ctx.closePath();
+  ctx.clip("evenodd"); fn(); ctx.restore();
+}
+const HQ_CAR = ["#ffa848", "#2f9e8f", "#d9574a", "#5b7fd6"];
+function hqCars() {   // the order crews' vans stand in the free bays; one drives off for every order in progress
+  if (!hqStage()) return; const free = narSlots(narLv()) - S.nar.work.length;
+  for (let i = vans.length, n = 0; i < 4 && n < free; i++, n++) drawVehicle(null, DEPR.x + 31, DEPR.y + 35 + i * 22, vanGate({home:{y:DEPR.y + 35 + i * 22}}).x < DEPR.x + 31 ? Math.PI : 0, "van", HQ_CAR[i], "off");
 }
 
 // ---------- Investor offers: "keep the quarter lit like this and I will open my business here" ----------
@@ -4795,6 +4844,7 @@ function render() {
   if (MAP) drawLandmarks();
   drawGen();
   drawGang();
+  hqNight();
   // windows and satisfaction bars
   for (const h of houses) {
     if (!hOn(h)) continue;
@@ -4843,10 +4893,9 @@ function render() {
     if (t.sab) continue;
     ctx.fillStyle = "#ffd84a"; ctx.shadowColor = "#ffd84a"; ctx.shadowBlur = 6; ctx.fillRect(t.x - 2.5, t.y - 4 + b, 2, 2); ctx.fillRect(t.x + .5, t.y - 4 + b, 2, 2); ctx.shadowBlur = 0;
   }
-  drawSeats(); drawPeds(); drawStrays(); drawMoths();
-  drawTraffic();
+  hqBehind(() => { drawSeats(); drawPeds(); drawStrays(); drawMoths(); drawTraffic(); });
   shiftV(1);   // draw vans and the patrol where they steer aside, then put them back on their route
-  for (const v of vans) drawVan(v);
+  hqBehind(() => { for (const v of vans) if (v.state !== "home") drawVan(v); }); hqCars(); for (const v of vans) if (v.state === "home") drawVan(v);
   if (S.patrol) {
     const P = S.patrol; P.sharp = true; drawVehicle(P, P.x, P.y, P.ang + (P.yaw || 0), "police", "#eef1f6", S.phase === "night" ? "on" : "off");   // the patrol is a 3D police car with a flashing light bar
   }
@@ -5166,7 +5215,7 @@ for (const id of ["upPlot", "upPatrol"]) $(id).addEventListener("click", () => {
 setInterval(() => { if (S.started && !S.paused) save(); }, 4000);
 window.__game = {freeSpot, yardOk, PARKS, MSEG, XS, get MAP() { return MAP; }, spawnThief, CARS, get thieves() { return thieves; }, S, slots, houses, FIXTURES, BULBS, ROUTES, combo, computeCover, moodOf, districtTone, step, routeOpen, spawnHood, scare, tapSlot, save, readSave, load,
   view: () => ({VZ, VX, VY, VSH:VSH(), VH:VH(), W, cssW, PW:pbox().w, ISO}), proj, toWorld, cv2scr, scr2cv, setView: (z, x, y) => setView(z, x, y),
-  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg, narMake, narTick, narStart, narDone, narCalc, narF, narLv, narShow, NAR_F, NAR_B, NAR_C, narAway};
+  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg, narMake, narTick, narStart, narDone, narCalc, narF, narLv, narShow, NAR_F, NAR_B, NAR_C, narAway, HQ, showAt, DEPR, setPhase:p => { S.phase = p; S.dark = p === "night" ? .78 : .12; }};
 
 
 // ---------- Map zoom (every map): two fingers pinch and move, one finger or the mouse moves the map, mouse wheel, + − and ⤢ ----------
