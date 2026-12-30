@@ -1678,6 +1678,7 @@ function drawParts() {
   // the town: how much of it is lit, and its parts laid out like on the map
   const box = $("cparts"), P = cityP(); box.hidden = !my || !CITYD; box.innerHTML = ""; if (box.hidden) return;
   const h = document.createElement("div"); h.className = "cp-h"; h.innerHTML = `<b></b><div class="gl-bar"><em></em></div>`; h.querySelector("b").textContent = Tx`${cityName()}: osvetlio si ${cityPctT()}% grada`; h.querySelector("em").style.width = Math.max(1, cityPct()) + "%"; box.appendChild(h);
+  box.appendChild(raceBox());
   if (!P || P.length < 2) return;
   const g = document.createElement("div"), i0 = Math.min(...P.map(p => p.bi)), j0 = Math.min(...P.map(p => p.bj)), m = meta(); g.className = "cp-g"; g.style.gridTemplateColumns = `repeat(${Math.max(...P.map(p => p.bi)) - i0 + 1},minmax(0,1fr))`;
   for (const p of P) {
@@ -2218,6 +2219,29 @@ function dawnExtra(net) {   // records and collection pieces on the dawn card
   if (many && S.night >= HARD_FROM && S.nst && !S.nst.smashed) got.push("halo");
   if (S.night >= 10) got.push("bow");
   for (const id of got) { const nm = colGive(id, true); if (nm) n.push(Tx`Nov ukras za kolekciju: ${nm}! Pogledaj ga pod peharom.`); }
+}
+// ---------- The race: light as many quarters of your town as you can in RACE_N nights ----------
+// Started by the player from the map of the town. Counts quarters that reach 90% after the start; the nights run only while you play in that town. One race at a time, the best result is kept per town.
+const RACE_KEY = "lightThemUp.race", RACE_N = 15, racePay = n => 200 * n * n;   // 1 quarter 200 $, 2 800 $, 3 1800 $
+const raceAll = () => { try { const d = JSON.parse(localStorage.getItem(RACE_KEY) || "{}"); return d && typeof d === "object" ? d : {}; } catch (e) { return {}; } };
+const raceKey = () => CDB.key(CITYD.lat, CITYD.lon);
+let raceC = null;   // {left, n, best}: the race of this town; left 0 = none is running
+const race = () => raceC || (raceC = CITYD ? Object.assign({left:0, n:0, best:0}, raceAll()[raceKey()]) : {left:0, n:0, best:0});
+function raceSave() { const d = raceAll(); d[raceKey()] = race(); try { localStorage.setItem(RACE_KEY, JSON.stringify(d)); } catch (e) {} }
+function raceStart() { const R = race(); if (R.left > 0) return; R.left = RACE_N; R.n = 0; R.done = []; raceSave(); SFX.buy(); drawQ(); }
+function raceGoal() { const R = race(); if (!isMy(MAP) || R.left <= 0 || (R.done || []).includes(MAP.id)) return; R.n++; R.done = [...(R.done || []), MAP.id]; raceSave(); setTimeout(() => banner(Tx("Trka kroz grad"), Tx`Osvetljenih kvartova: ${R.n}. Još noći: ${R.left}.`), 5000); }
+function raceDawn() {
+  const R = race(); if (!isMy(MAP) || R.left <= 0) return; R.left--;
+  if (!R.left) { const pay = racePay(R.n), rec = R.n > R.best; R.best = Math.max(R.best, R.n); S.money += pay;
+    setTimeout(() => banner(Tx("Trka je gotova!"), Tx`Osvetljenih kvartova: ${R.n}. Nagrada: +${pay} $.` + (rec ? " " + Tx("Novi rekord!") : "")), 1200); }
+  raceSave();
+}
+const raceLabel = () => { const R = race(); return isMy(MAP) && R.left > 0 ? Tx`Trka: kvartova ${R.n}, još noći ${R.left}` : ""; };
+function raceBox() {
+  const R = race(), d = document.createElement("div"); d.className = "cp-r"; const t = document.createElement("span");
+  t.textContent = R.left > 0 ? Tx`Trka: kvartova ${R.n}, još noći ${R.left}` : Tx`Trka: osvetli što više kvartova za ${RACE_N} noći. Što više, to veća nagrada.` + (R.best ? " " + Tx`Tvoj rekord: ${R.best}.` : ""); d.appendChild(t);
+  if (R.left <= 0) { const b = document.createElement("button"); b.type = "button"; b.className = "ghost"; b.id = "raceGo"; b.textContent = Tx("Počni trku"); b.onclick = raceStart; d.appendChild(b); }
+  return d;
 }
 // ---------- City table: the best result in every town played on this device (no server, so it is a personal table) ----------
 const CT_KEY = "lightThemUp.cities";
@@ -2785,7 +2809,7 @@ function step(dt) {
       S.earn = (S.earn || 0) + Math.max(0, L.pay + L.bounty + (L.obj || 0) + Math.max(0, L.ten || 0) + (L.auto || 0) + (L.inv || 0) + (L.firm || 0) + (L.adv || 0) + (L.nar || 0));   // all money earned in this game: prestige stars come from it
       const net = r(L.pay + L.bounty + (L.obj || 0) + (L.ten || 0) + (L.auto || 0) + (L.inv || 0) + (L.firm || 0) + (L.adv || 0) + (L.nar || 0) - L.fuel - L.buy - (L.wage || 0) - (L.theft || 0) - (L.mis || 0));
       S.report = Tx`Noć ${S.night}: stanari +${r(L.pay)} $, nagrade +${r(L.bounty)} $,${L.obj ? Tx` trafika i stajalište +${r(L.obj)} $,` : ""} struja −${r(L.fuel)} $${S.tariff > 1 ? Tx(" (skupa tarifa)") : ""}, kupovina i popravke −${r(L.buy)} $${L.wage ? Tx`, plate −${r(L.wage)} $` : ""}${L.ten ? Tx`, tender ${L.ten > 0 ? "+" : "−"}${r(Math.abs(L.ten))} $` : ""}${L.theft ? Tx`, lopovi −${r(L.theft)} $` : ""}${L.mis ? Tx`, kazna misije −${r(L.mis)} $` : ""}. Ukupno ${net >= 0 ? "+" : ""}${net} $.${misLine}${bigLine}${tenLine}${loanLine} Reputacija ${S.rep}${repD >= 0 ? " (+" + repD + ")" : " (" + repD + ")"}.${S.trafficPay ? Tx` Putarina +${S.trafficPay} $.` : ""}${(S.night + 1) % 5 === 0 ? Tx(" Sledeća noć je VELIKA NOĆ!") : ""}`;
-      S.trafficPay0 = S.trafficPay; S.trafficPay = 0; S.lastPay = L.pay; ctDawn(L.pay); S.led = {pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0, adv:0};
+      S.trafficPay0 = S.trafficPay; S.trafficPay = 0; S.lastPay = L.pay; ctDawn(L.pay); raceDawn(); S.led = {pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0, adv:0};
       for (const t of thieves) if (t.state !== "flee") { t.state = "flee"; t.exit = edgeFor(t); }
       for (const c of CARS) c.gone = false;
       for (const h of hoods) scare(h, true);
@@ -2835,7 +2859,7 @@ function step(dt) {
     for (const s of slots) if (isOn(s)) key += s.id + ":" + Math.round(s.x) + ":" + Math.round(s.y) + ":" + Math.round(lr(s)) + ",";
     if (key !== coverKey) { coverKey = key; S.cover = computeCover(); }
     if (S.started && S.cover >= (MAP ? .9 : 1) && S.goal === 0 && IZM) { S.goal = 1; S.money += 150; izDone(); }
-    else if (S.started && S.cover >= (MAP ? .9 : 1) && S.goal === 0) { S.goal = 1; S.money += 150; banner(MAP ? Tx("Kvart je rešen!") : Tx("Ceo kvart je osvetljen!"), MAP ? Tx`Bonus +150 $. U Prodavnici ga sad možeš automatizovati (${autoCost()} $): radi sam, a ti prelaziš u susedni kvart.` : Tx("Bonus +150 $. Sledeći cilj: kupi stari kvart.")); }
+    else if (S.started && S.cover >= (MAP ? .9 : 1) && S.goal === 0) { S.goal = 1; S.money += 150; raceGoal(); banner(MAP ? Tx("Kvart je rešen!") : Tx("Ceo kvart je osvetljen!"), MAP ? Tx`Bonus +150 $. U Prodavnici ga sad možeš automatizovati (${autoCost()} $): radi sam, a ti prelaziš u susedni kvart.` : Tx("Bonus +150 $. Sledeći cilj: kupi stari kvart.")); }
     if (S.started && S.cover >= 1 && S.goal === 2) { S.goal = 3; S.money += 300; const w = lvGet(); let ln = ""; if (!w.inv) { w.inv = true; try { localStorage.setItem(LV_KEY, JSON.stringify(w)); } catch (e) {} ln = " " + lvUp(); setTimeout(() => goalsOpen("lv"), 4500); } banner(Tx("Ceo prošireni kvart svetli!"), Tx("Bonus +300 $. Bravo, majstore rasvete!") + ln + " " + Tx`Otključan je kvart 2: ${izName(IZ[0])}. Pod peharom, u Nivoima.`); }
   }
   // houses: mood of their light and satisfaction that grows while lit
@@ -5344,6 +5368,7 @@ function render() {
     for (const t of tones) { const ok = !!t.tone, tx = ok ? "+25%" : "0%"; chips.push({w:ctx.measureText(tx).width + 26, draw:(x, y) => { ctx.fillStyle = ok ? "#7ed39a" : "#f1c453"; ctx.beginPath(); ctx.arc(x + 10, y + 10, 3.5, 0, 6.28); ctx.fill(); ctx.fillText(tx, x + 18, y + 15); }}); }   // same light colour bonus
     if (TOWN) { const t = `${cityName().slice(0, 14)} ${cityPctT()}%`; chips.push({w:ctx.measureText(t).width + 14, draw:(x, y) => { ctx.fillStyle = "#f1c453"; ctx.fillText(t, x + 7, y + 15); }}); }   // how much of the whole town is lit
     if (S.goal !== 0 && S.goal !== 2) { const t = gl; chips.push({w:ctx.measureText(t).width + 14, draw:(x, y) => { ctx.fillStyle = "#f1c453"; ctx.fillText(t, x + 7, y + 15); }}); }
+    if (raceLabel()) { const t = raceLabel(); chips.push({w:ctx.measureText(t).width + 14, draw:(x, y) => { ctx.fillStyle = "#9cc8ee"; ctx.fillText(t, x + 7, y + 15); }}); }
     const alert = [reqLabel(), wl, wl0, S.heat ? Tx("Toplotna mapa: crveno = nezadovoljni") : "", hl].find(Boolean);
     if (alert) chips.push({w:ctx.measureText(alert).width + 14, draw:(x, y) => { ctx.fillStyle = "#c9cfdb"; ctx.fillText(alert, x + 7, y + 15); }});
     let x = 6, y = 6;
@@ -5355,7 +5380,7 @@ function render() {
   ly = 8 + left.length * 26;
   ctx.fillStyle = "rgba(8,10,20,.8)"; ctx.fillRect(8, ly, 160, 8); ctx.fillStyle = S.cover > .95 ? "#7ed39a" : "#f1c453"; ctx.fillRect(9, ly + 1, 158 * S.cover, 6);
   ctx.textAlign = "right";
-  const rl = [gl, reqLabel(), hl, wl, wl0, S.heat ? Tx("Toplotna mapa: crveno = nezadovoljni") : ""].filter(Boolean);
+  const rl = [gl, raceLabel(), reqLabel(), hl, wl, wl0, S.heat ? Tx("Toplotna mapa: crveno = nezadovoljni") : ""].filter(Boolean);
   const lw = left.map(([t, c, f]) => ctx.measureText(t).width + 16 + (f ? 16 : 0));   // on a narrow screen the right badges go under the left ones instead of over them
   const ro = rl.some((t, i) => ctx.measureText(t).width + 16 + (i < lw.length ? lw[i] : i === lw.length ? 160 : 0) + 24 > UW) ? ly + 14 - 8 : 0;
   S.hudB = Math.max(ly + 14, rl.length ? ro + 8 + rl.length * 26 : 0) * UK;   // where the top badges end (map width units), the banner goes under them
