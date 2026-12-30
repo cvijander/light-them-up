@@ -168,7 +168,7 @@ const wageOf = () => (vans.length - 1) * 20 + S.speedLv * 10 + mgrLvSum() * MGR_
 
 const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, firmUp:{}, firmHouse:{}, rival:null, rivals:{}, rivalHouse:{}, rushT:null, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
   order:0, scared:0, broken:0, flashCd:0, spawnT:10, used:0, inc:0, cover:0, coverT:0, goal:0, banner:null,
-  night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, xmas:0, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
+  night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, xmas:0, deco:{}, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
 const S = DEFAULTS();
 let thieves = [], traffic = [], peds = [];
 const CARS = [{x:119, y:228, v:1, col:"#8a2f2f"}, {x:291, y:625, v:1, col:"#2f5a8a"}, {x:539, y:262, v:1, col:"#c9c9c9"}, {x:200, y:109, v:0, col:"#3d7a4a"}, {x:405, y:321, v:0, col:"#b88a2f"}, {x:240, y:609, v:0, col:"#5a3d7a"}];   // parked at the kerb, half on the sidewalk, clear of the traffic lanes
@@ -716,7 +716,7 @@ let NOSAVE = false;   // set when this town was just parked, so a reload cannot 
 function save() {
   if (!S.started || NOSAVE) return;
   try {
-    const keys = ["money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","xmas","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT"];
+    const keys = ["money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","xmas","deco","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT"];
     const d = {v:3, at:Date.now(), zones, dyn:slots.slice(BASE_N).filter(s => s !== tmp).map(s => ({x:s.bx, y:s.by, rx:s.rx, ry:s.ry, axis:s.axis, sg:s.sg, side:s.side})), S:Object.fromEntries(keys.map(k => [k, S[k]])), vans:vans.length,
       lamps:slots.filter(s => s.lamp).map(s => ({id:s.id, x:s.x, y:s.y, m:s.lamp.m.id, life:s.lamp.life, hp:s.lamp.hp, state:s.lamp.state, order:s.lamp.order, sensor:!!s.lamp.sensor, glass:!!s.lamp.glass})),
       jobs:jobs.map(j => ({id:j.slot.id, type:j.type, m:j.m.id, wb:!!j.wb})), sat:houses.map(h => Math.round(h.sat * 100)), gr:houses.map(h => h.gr || 0)};
@@ -770,6 +770,7 @@ function load(d) {
     zones = (d.zones || []).filter(z => z && isFinite(z.x)).map(z => ({...z}));
     (d.sat || []).forEach((v, i) => { if (houses[i]) houses[i].sat = (v || 0) / 100; }); (d.gr || []).forEach((v, i) => { if (houses[i]) houses[i].gr = Math.max(0, Math.min(GR_TOP, v | 0)); });
     if (!S.inv || typeof S.inv !== "object") S.inv = {}; if (!S.firm || typeof S.firm !== "object") S.firm = {}; if (!S.deals || typeof S.deals !== "object") S.deals = {}; if (!S.cc || typeof S.cc !== "object") S.cc = {}; if (!S.firmUp || typeof S.firmUp !== "object") S.firmUp = {}; for (const k of ["firmHouse", "rivals", "rivalHouse"]) if (!S[k] || typeof S[k] !== "object") S[k] = {}; if (S.rival && !RIVALS.some(R => R.id === S.rival.id)) S.rival = null; for (const a in S.mgr || {}) S.mgr[a] = Math.max(1, Math.min(MGR_MAX, +S.mgr[a] || 1));
+    S.deco = d.S.deco && typeof d.S.deco === "object" ? {...d.S.deco} : decoOld();
     S.dark = S.phase === "night" ? .78 : .12;
     drawBg(); coverKey = "";   // the map picture was drawn before the save was read: bought zones (Industrija, Šetalište) and the old quarter must show
     return true;
@@ -1637,7 +1638,7 @@ $("upPlot").onclick = () => { if (MAP) { autoQuarter(); return; } if (!S.unlocke
 
 const ov = $("ov");
 function setPauseLabel() { $("btnPause").textContent = S.paused && S.started ? Tx("Dalje") : Tx("Pauza"); }
-function begin() { MUSIC.start(); if (MAP) { const m = meta(); if (!m.started.includes(MAP.id)) { m.started.push(MAP.id); metaSave(m); } } refreshTools(); ov.hidden = true; S.paused = false; S.started = true; setPauseLabel(); }
+function begin() { MUSIC.start(); if (MAP) { const m = meta(); if (!m.started.includes(MAP.id)) { m.started.push(MAP.id); metaSave(m); } } refreshTools(); ov.hidden = true; S.paused = false; S.started = true; colSync(); setPauseLabel(); }
 let saved = readSave();
 if (saved && saved.S) { $("btnStart").textContent = Tx`Nastavi igru (${saved.S.phase === "day" ? "dan" : "noć"} ${saved.S.night || 1})`; $("btnNew2").hidden = false; }
 $("btnStart").onclick = () => {
@@ -2076,21 +2077,30 @@ const COLL = [   // [id, name, how to get it]
 ];
 const colGet = () => { try { const d = JSON.parse(localStorage.getItem(COLL_KEY) || "null"); return Object.assign({got:{}, off:{}}, d && typeof d === "object" ? d : {}); } catch (e) { return {got:{}, off:{}}; } };
 let COLL_ON = null;   // the decorations drawn right now, {id:true}, or null when there are none
-const colSync = () => { const d = colGet(), o = {}; for (const id in d.got) if (!d.off[id]) o[id] = true; if (o.garland && !xmasBought()) delete o.garland; COLL_ON = Object.keys(o).length ? o : null; };
+// In a real town the lamps start bare: a piece shows only once it is earned (or bought) in that town, S.deco = {id:1}.
+// The collection itself stays for all games. The invented quarters still show every piece (Borko has to agree before that changes).
+const DECO_LOCAL = !!MAP && !IZM;
+const decoHere = id => !DECO_LOCAL || !!S.deco[id];
+const DECO_NIGHT = {flowers:4, flags:HARD_FROM, crown:HARD_FROM, star:HARD_FROM, halo:HARD_FROM, bow:10, gold:10};   // the first night each piece can be earned
+const decoOld = () => { const o = {}, d = colGet(); for (const id in d.got) if (id === "garland" ? S.xmas : S.night >= DECO_NIGHT[id]) o[id] = 1; return o; };   // saves from before S.deco: keep what could have been earned there
+const colSync = () => { const d = colGet(), o = {}; for (const id in d.got) if (!d.off[id] && decoHere(id)) o[id] = true; if (o.garland && !xmasBought()) delete o.garland; COLL_ON = Object.keys(o).length ? o : null; };
 colSync();
-function colGive(id, quiet) {   // returns the name when the piece is new
-  const d = colGet(); if (d.got[id]) return ""; d.got[id] = Date.now(); delete d.off[id];
+function colGive(id, quiet) {   // returns the name when the piece is new (in a real town: new in this town)
+  const d = colGet(), all = () => COLL.every(c => c[0] === "gold" || S.deco[c[0]]);
+  if (d.got[id] && (decoHere(id) || id === "gold" && !all())) return "";
+  if (id !== "gold" || all()) S.deco[id] = 1;
+  if (!d.got[id]) { d.got[id] = Date.now(); delete d.off[id]; }
   const n = Object.keys(d.got).length; try { localStorage.setItem(COLL_KEY, JSON.stringify(d)); } catch (e) {} colSync(); recSet(r => { r.coll = n; });
   const nm = (COLL.find(c => c[0] === id) || [0, id])[1];
-  if (!quiet) { SFX.win(); banner(Tx`Nov ukras: ${nm}!`, Tx("Već stoji na lampama. Pod peharom, u Kolekciji, ga uključuješ i isključuješ.")); }
+  if (!quiet) { SFX.win(); banner(Tx`Nov ukras: ${nm}!`, decoHere(id) ? Tx("Već stoji na lampama. Pod peharom, u Kolekciji, ga uključuješ i isključuješ.") : Tx("Ukrasi za stubove lampi. Samo izgled.")); }
   if (id !== "gold" && n >= COLL.length - 1) setTimeout(() => colGive("gold"), 4000);
   return nm;
 }
 function drawColl() {
   const d = colGet(), n = Object.keys(d.got).length;
   return `<div class="gl-gift"><span>${Tx`Kolekcija: ${n} od ${COLL.length}`}</span><small>${Tx("Ukrasi za stubove lampi. Samo izgled.")}</small></div><div class="md-grid">` +
-    COLL.map(([id, name, how]) => { const g = d.got[id], on = g && !d.off[id];
-      return `<div class="md${g ? " got" : ""}"><i>${g ? COLL_ICO[id] : "🔒"}</i><b>${name}</b><small>${how}</small>${g ? `<button type="button" class="lk cl${on ? " on" : ""}" data-c="${id}"><span>${on ? Tx("Uključene") : Tx("Isključene")}</span></button>` : ""}</div>`; }).join("") + "</div>";
+    COLL.map(([id, name, how]) => { const g = d.got[id], on = g && !d.off[id], here = decoHere(id);
+      return `<div class="md${g ? " got" : ""}"><i>${g ? COLL_ICO[id] : "🔒"}</i><b>${name}</b><small>${how}</small>${g && !here ? `<small>${Tx("Imaš ga u kolekciji, ali ga u ovom gradu još nisi zaradio.")}</small>` : g ? `<button type="button" class="lk cl${on ? " on" : ""}" data-c="${id}"><span>${on ? Tx("Uključene") : Tx("Isključene")}</span></button>` : ""}</div>`; }).join("") + "</div>";
 }
 const COLL_ICO = {flags:"🚩", crown:"👑", star:"⭐", flowers:"🌸", halo:"🌙", garland:"🎄", bow:"🎀", gold:"🏆"};
 $("glBody").addEventListener("click", e => {
