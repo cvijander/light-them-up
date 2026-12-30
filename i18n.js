@@ -272,10 +272,10 @@ if (LANG !== "sr") {   // the page's own text
   for (const n of ns) { const k = n.nodeValue.trim(); if (k && d[k]) n.nodeValue = n.nodeValue.replace(k, d[k]); }
   document.querySelectorAll("[aria-label],[title],[placeholder],[alt]").forEach(e => { for (const at of ["aria-label", "title", "placeholder", "alt"]) { const v = e.getAttribute(at); if (v && d[v.trim()]) e.setAttribute(at, d[v.trim()]); } });
 }
-Object.assign(I18N.en, {"Imaš ga u kolekciji, ali ga u ovom gradu još nisi zaradio.": "It is in your collection, but you haven't earned it in this town yet."});
-Object.assign(I18N.de, {"Imaš ga u kolekciji, ali ga u ovom gradu još nisi zaradio.": "Sie ist in deiner Sammlung, aber in dieser Stadt hast du sie noch nicht verdient."});
-Object.assign(I18N.es, {"Imaš ga u kolekciji, ali ga u ovom gradu još nisi zaradio.": "Está en tu colección, pero aún no la has ganado en esta ciudad."});
-Object.assign(I18N.el, {"Imaš ga u kolekciji, ali ga u ovom gradu još nisi zaradio.": "Είναι στη συλλογή σου, αλλά δεν το έχεις κερδίσει ακόμα σε αυτή την πόλη."});
+Object.assign(I18N.en, {"Imaš ga u kolekciji, ali ga ovde još nisi zaradio.": "It is in your collection, but you haven't earned it here yet."});
+Object.assign(I18N.de, {"Imaš ga u kolekciji, ali ga ovde još nisi zaradio.": "Sie ist in deiner Sammlung, aber hier hast du sie noch nicht verdient."});
+Object.assign(I18N.es, {"Imaš ga u kolekciji, ali ga ovde još nisi zaradio.": "Está en tu colección, pero aún no la has ganado aquí."});
+Object.assign(I18N.el, {"Imaš ga u kolekciji, ali ga ovde još nisi zaradio.": "Είναι στη συλλογή σου, αλλά δεν το έχεις κερδίσει ακόμα εδώ."});
 Object.assign(I18N.en, {"Što su stanari zadovoljniji, to noću više prozora svetli. Zadovoljstvo raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više.": "The happier the residents, the more windows are lit at night. Satisfaction grows every night their street is lit, and happy residents pay more."});
 Object.assign(I18N.de, {"Što su stanari zadovoljniji, to noću više prozora svetli. Zadovoljstvo raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više.": "Je zufriedener die Bewohner, desto mehr Fenster leuchten nachts. Die Zufriedenheit wächst jede Nacht, in der vor ihrem Haus Licht brennt, und zufriedene Bewohner zahlen mehr."});
 Object.assign(I18N.es, {"Što su stanari zadovoljniji, to noću više prozora svetli. Zadovoljstvo raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više.": "Cuanto más contentos están los vecinos, más ventanas se iluminan de noche. La satisfacción sube cada noche que su calle tiene luz, y los vecinos contentos pagan más."});

@@ -2087,15 +2087,14 @@ const COLL = [   // [id, name, how to get it]
 ];
 const colGet = () => { try { const d = JSON.parse(localStorage.getItem(COLL_KEY) || "null"); return Object.assign({got:{}, off:{}}, d && typeof d === "object" ? d : {}); } catch (e) { return {got:{}, off:{}}; } };
 let COLL_ON = null;   // the decorations drawn right now, {id:true}, or null when there are none
-// In a real town the lamps start bare: a piece shows only once it is earned (or bought) in that town, S.deco = {id:1}.
-// The collection itself stays for all games. The invented quarters still show every piece (Borko has to agree before that changes).
-const DECO_LOCAL = !!MAP && !IZM;
-const decoHere = id => !DECO_LOCAL || !!S.deco[id];
+// Every town and quarter starts with bare lamps: a piece shows only once it is earned (or bought) there, S.deco = {id:1}.
+// The collection itself stays for all games.
+const decoHere = id => !!S.deco[id];
 const DECO_NIGHT = {flowers:4, flags:HARD_FROM, crown:HARD_FROM, star:HARD_FROM, halo:HARD_FROM, bow:10, gold:10};   // the first night each piece can be earned
 const decoOld = () => { const o = {}, d = colGet(); for (const id in d.got) if (id === "garland" ? S.xmas : S.night >= DECO_NIGHT[id]) o[id] = 1; return o; };   // saves from before S.deco: keep what could have been earned there
 const colSync = () => { const d = colGet(), o = {}; for (const id in d.got) if (!d.off[id] && decoHere(id)) o[id] = true; if (o.garland && !xmasBought()) delete o.garland; COLL_ON = Object.keys(o).length ? o : null; };
 colSync();
-function colGive(id, quiet) {   // returns the name when the piece is new (in a real town: new in this town)
+function colGive(id, quiet) {   // returns the name when the piece is new or new in this quarter
   const d = colGet(), all = () => COLL.every(c => c[0] === "gold" || S.deco[c[0]]);
   if (d.got[id] && (decoHere(id) || id === "gold" && !all())) return "";
   if (id !== "gold" || all()) S.deco[id] = 1;
@@ -2110,7 +2109,7 @@ function drawColl() {
   const d = colGet(), n = Object.keys(d.got).length;
   return `<div class="gl-gift"><span>${Tx`Kolekcija: ${n} od ${COLL.length}`}</span><small>${Tx("Ukrasi za stubove lampi. Samo izgled.")}</small></div><div class="md-grid">` +
     COLL.map(([id, name, how]) => { const g = d.got[id], on = g && !d.off[id], here = decoHere(id);
-      return `<div class="md${g ? " got" : ""}"><i>${g ? COLL_ICO[id] : "🔒"}</i><b>${name}</b><small>${how}</small>${g && !here ? `<small>${Tx("Imaš ga u kolekciji, ali ga u ovom gradu još nisi zaradio.")}</small>` : g ? `<button type="button" class="lk cl${on ? " on" : ""}" data-c="${id}"><span>${on ? Tx("Uključene") : Tx("Isključene")}</span></button>` : ""}</div>`; }).join("") + "</div>";
+      return `<div class="md${g ? " got" : ""}"><i>${g ? COLL_ICO[id] : "🔒"}</i><b>${name}</b><small>${how}</small>${g && !here ? `<small>${Tx("Imaš ga u kolekciji, ali ga ovde još nisi zaradio.")}</small>` : g ? `<button type="button" class="lk cl${on ? " on" : ""}" data-c="${id}"><span>${on ? Tx("Uključene") : Tx("Isključene")}</span></button>` : ""}</div>`; }).join("") + "</div>";
 }
 const COLL_ICO = {flags:"🚩", crown:"👑", star:"⭐", flowers:"🌸", halo:"🌙", garland:"🎄", bow:"🎀", gold:"🏆"};
 $("glBody").addEventListener("click", e => {
