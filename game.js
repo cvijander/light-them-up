@@ -12,11 +12,15 @@ const PARK = [327, 357, 176, 216];     // x, y, w, h
 // BQ0 (the real Borča quarters from OpenStreetMap) is in borca-map.js
 // a town the player downloaded (see CITY below) is added after Borča as one more part, "my"
 const CITYD = (() => { try { const d = JSON.parse(localStorage.getItem("lightThemUp.city") || "null"); return d && d.q && d.q.length ? d : null; } catch (e) { return null; } })();
+// A town is one grid of 3×3-quarter blocks ("parts"): "my" is the block in the middle, "my:1,-1" the one to the right and above.
+// CITYD.parts = [{k, bi, bj, name, ok, n}] (ok: downloaded, n: playable quarters), CITYD.fill = places without enough streets (river, park), only drawn on the map of quarters.
+const isMy = q => !!q && typeof q.part === "string" && q.part.startsWith("my");
+const cityName = () => CITYD ? CITYD.name.split(",")[0] : "";
 const BQ = CITYD ? {k:BQ0.k, parts:[...BQ0.parts, ["my", CITYD.name]], q:[...BQ0.q, ...CITYD.q]} : BQ0;
 const MAPSEL = (() => { try { const v = localStorage.getItem("lightThemUp.map") || ""; return v.startsWith("borca:") ? +v.slice(6) : v.startsWith("iz:") ? "iz" + v.slice(3) : -1; } catch (e) { return -1; } })();
 // invented quarters 2 and 3 (inv-maps.js) are played like real quarters; they are not in Borča's grid
 const IZ = typeof IQ !== "undefined" ? IQ : [];
-const MAP = typeof MAPSEL === "string" ? IZ[+MAPSEL.slice(2)] || null : MAPSEL >= 0 && BQ.q[MAPSEL] ? BQ.q[MAPSEL] : null;
+const MAP = typeof MAPSEL === "string" ? IZ[+MAPSEL.slice(2)] || null : MAPSEL >= 0 && BQ.q[MAPSEL] && !BQ.q[MAPSEL].lite ? BQ.q[MAPSEL] : null;
 const IZM = !!MAP && MAP.part === "iz";   // in invented quarter 2 or 3
 const IZ_PAY = {ind:.8, tow:1.25, sea:1.4}, IZ_GANG = {ind:1.35, tow:1, sea:1.6}, IZ_THIEF = {ind:1, tow:.6, sea:.85};   // industry: stronger gang, less pay; towers: more residents, more thieves; the sea town (new world): pays the most, the strongest gang
 const SEA = !!MAP && MAP.style === "sea";   // the new world after prestige: its own businesses
@@ -29,7 +33,7 @@ const FIXTURES = {
 };
 
 // A town the player downloaded (not Borča, not the invented quarters): fewer lamps that shine further and cost a bit more, so a big real map stays clear on a phone
-const TOWN = !!MAP && MAP.part === "my", TOWN_GAP = 160;
+const TOWN = isMy(MAP), TOWN_GAP = 160;
 if (TOWN) for (const F of Object.values(FIXTURES)) { F.r = Math.round(F.r * 1.3); F.cost = Math.round(F.cost * 1.3); F.repair = Math.round(F.repair * 1.3); }
 
 const SFX = (() => {
@@ -136,7 +140,7 @@ const SEASONS = {
   summer:{id:"summer", name:Tx("Leto"), ico:"☀", night:60, day:42, wx:{storm:.15, rain:.1}},
   autumn:{id:"autumn", name:Tx("Jesen"), ico:"🍂", night:85, day:32, wx:{rain:.3, fog:.25, storm:.05}},
 };
-const SEASON = () => { const lat = MAP && MAP.part === "my" && CITYD ? +CITYD.lat : 44.9; let m = new Date().getMonth(); if (lat < -5) m = (m + 6) % 12; return SEASONS[m === 11 || m < 2 ? "winter" : m < 5 ? "spring" : m < 8 ? "summer" : "autumn"]; };
+const SEASON = () => { const lat = isMy(MAP) && CITYD ? +CITYD.lat : 44.9; let m = new Date().getMonth(); if (lat < -5) m = (m + 6) % 12; return SEASONS[m === 11 || m < 2 ? "winter" : m < 5 ? "spring" : m < 8 ? "summer" : "autumn"]; };
 const WX_K = {fog:.75, rain:.88, snow:.85};   // how far the light reaches in that weather
 const wxK = () => S.phase === "night" && WX_K[S.weather] || 1;
 const WX_WEAR = {rain:1.4, storm:1.4, fog:1.25, snow:1.3};   // wet and damp nights wear bulbs out faster
@@ -192,7 +196,7 @@ const srand = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul
 
 // ---------- Real map: a quarter of Borča from OpenStreetMap, the same game on real streets ----------
 const DIST0 = MAP && MAP.dist ? MAP.dist : MAP ? (() => { let a = 0, b = 0; for (const [k] of MAP.bldg) { if (k === 1) a++; if (k === 2) b++; } return b / Math.max(1, a + b) > .2 ? "novi" : "stari"; })() : "novi";
-const qStyle = q => { let a = 0, b = 0; for (const [k] of q.bldg) { if (k === 1) a++; if (k === 2) b++; } return b / Math.max(1, a + b) > .2 ? "novi" : "stari"; };
+const qStyle = q => { if (q.lite) return q.st; let a = 0, b = 0; for (const [k] of q.bldg) { if (k === 1) a++; if (k === 2) b++; } return b / Math.max(1, a + b) > .2 ? "novi" : "stari"; };
 const LMK = [];
 const STW = [16, 34, 38, 44];   // drawn street width per road class (service, residential, tertiary, secondary)
 const MN = [], MSEG = [], MADJ = [], MADJV = [], MOK = [], PARKS = [], COVER_PTS = [], XS = [], BLD = [];
@@ -241,7 +245,18 @@ function movePath(o, st) {   // cars and pedestrians: follow points, keep to the
   if (o.i >= o.path.length) o.done = true;
   o.x = o.bx - Math.sin(o.ang) * o.lane; o.y = o.by + Math.cos(o.ang) * o.lane;
 }
-const meta = () => { try { return Object.assign({auto:{}, bank:0, started:[]}, JSON.parse(localStorage.getItem(META_KEY) || "{}")); } catch (e) { return {auto:{}, bank:0, started:[]}; } };
+const meta = () => { try { return Object.assign({auto:{}, bank:0, started:[], cov:{}}, JSON.parse(localStorage.getItem(META_KEY) || "{}")); } catch (e) { return {auto:{}, bank:0, started:[], cov:{}}; } };
+// ---------- How much of the whole town is lit ----------
+// quarters of parts not downloaded yet count too (9 each), so the number is about the whole city on the map
+const cityTotal = () => !CITYD ? 0 : (CITYD.parts || [{k:"my", ok:1}]).reduce((a, p) => a + (p.ok ? BQ.q.filter(q => q.part === p.k).length : 9), 0);
+let cityPctT0 = 0, cityPctV = 0;
+function cityPct() {   // 0..100, worked out at most once a second
+  if (!CITYD) return 0; const t = performance.now(); if (cityPctT0 && t - cityPctT0 < 1000) return cityPctV; cityPctT0 = t;
+  const m = meta(); let v = 0;
+  for (const q of BQ.q) if (isMy(q)) v += m.auto[q.id] ? 1 : Math.max(m.cov[q.id] || 0, MAP && MAP.id === q.id && S.started ? S.cover : 0);
+  return cityPctV = 100 * v / Math.max(1, cityTotal());
+}
+const cityPctT = () => { const v = cityPct(); return v > 0 && v < 10 ? String(Math.floor(v * 10) / 10).replace(".", LANG === "en" ? "." : ",") : String(Math.floor(v)); };
 const metaSave = m => { try { localStorage.setItem(META_KEY, JSON.stringify(m)); } catch (e) {} };
 // Borča gets harder with every automated quarter (BL): the gang knows you, the city charges more, blackouts hit
 const BL = (() => { if (!MAP) return 0; const m = meta(); return Object.keys(m.auto).filter(k => +k !== MAP.id).length; })();
@@ -532,7 +547,7 @@ function drawBgMap(c) {
     c.fillStyle = "#142a40"; polyPath(c, MAP.river); c.fill(); c.strokeStyle = "#3a5a74"; c.lineWidth = 3; polyPath(c, MAP.river); c.stroke();
     c.strokeStyle = "rgba(150,190,230,.12)"; c.lineWidth = 1.2; for (let y = -60; y < H + 60; y += 34) { const x = 590 + 14 * Math.sin(y / 150) + (y % 68 ? 12 : -8); c.beginPath(); c.moveTo(x - 9, y); c.lineTo(x + 9, y); c.stroke(); }
   }
-  for (const f of MAP.water) { c.strokeStyle = "#2f4f6e"; c.lineWidth = 10; c.beginPath(); c.moveTo(f[0], f[1]); for (let i = 2; i < f.length; i += 2) c.lineTo(f[i], f[i + 1]); c.stroke(); }
+  for (const f of MAP.water) { c.strokeStyle = "#2f4f6e"; c.lineWidth = 10; c.beginPath(); c.moveTo(f[0], f[1]); for (let i = 2; i < f.length; i += 2) c.lineTo(f[i], f[i + 1]); if (TOWN && f.length > 6 && f[0] === f[f.length - 2] && f[1] === f[f.length - 1]) { c.fillStyle = "#1d3a56"; c.fill(); } c.stroke(); }
   c.lineCap = "round"; c.lineJoin = "round";
   const line = (ids) => { c.beginPath(); ids.forEach((i, k) => k ? c.lineTo(MN[i].x, MN[i].y) : c.moveTo(MN[i].x, MN[i].y)); c.stroke(); };
   for (const [cl, , ids] of MAP.roads) { c.strokeStyle = "#3b404b"; c.lineWidth = STW[cl] + 6; line(ids); }
@@ -720,6 +735,7 @@ function save() {
       jobs:jobs.map(j => ({id:j.slot.id, type:j.type, m:j.m.id, wb:!!j.wb})), sat:houses.map(h => Math.round(h.sat * 100)), gr:houses.map(h => h.gr || 0)};
     const js = JSON.stringify(d);
     localStorage.setItem(SAVE_KEY, js);
+    if (isMy(MAP)) { const m = meta(), c = Math.round(S.cover * 100) / 100; if (c > (m.cov[MAP.id] || 0)) { m.cov[MAP.id] = c; metaSave(m); cityPctT0 = 0; } }   // best light in every quarter of the town, for "you lit x% of the city"
     if (Date.now() - bakAt > 60000) { bakAt = Date.now(); localStorage.setItem(SAVE_KEY + ".bak", js); }   // a second copy, at most a minute old: if the main save is ever broken, the game starts from this one
     saveFail = 0;
   } catch (e) { if (!saveFail++) msg(Tx("Igra ne može da se sačuva: na uređaju nema mesta. Oslobodi malo prostora."), true); }
@@ -1642,43 +1658,70 @@ $("btnStart").onclick = () => {
   if (!S.started && saved) { let ok = false; const saved0 = saved; try { ok = load(saved); } catch (e) {} saved = null;
     if (ok) { msg(Tx("Nastavljaš gde si stao.")); setTimeout(() => awayReport(saved0.at), 400); } else { try { localStorage.removeItem(SAVE_KEY); } catch (e) {} resetGame(); msg(Tx("Stara sačuvana igra je bila oštećena, pa kreće nova igra."), true); } }
   else if (!S.started && IZM) { msg(izIntro()); takeBank(); setTimeout(() => onceTip("iz" + MAP.id, izName(MAP), izIntro()), 900); }
-  else if (!S.started) { msg(MAP ? Tx`${partName(MAP.part)}, kvart ${qNum(MAP)}: ${MAP.streets.slice(0, 2).join(", ")}. ${DIST0 === "stari" ? Tx("Stari kvart sa kućama: voli klasično, toplo svetlo.") : Tx("Kvart sa zgradama: voli modernu LED rasvetu.")}` : Tx("Izaberi lampu i dodirni prazno mesto. Razbijene lampe popravi dodirom.")); if (MAP) takeBank(); setTimeout(tutStart, 500); }
+  else if (!S.started) { msg(MAP ? Tx`${qpName(MAP.part)}, kvart ${qNum(MAP)}: ${MAP.streets.slice(0, 2).join(", ")}. ${DIST0 === "stari" ? Tx("Stari kvart sa kućama: voli klasično, toplo svetlo.") : Tx("Kvart sa zgradama: voli modernu LED rasvetu.")}` : Tx("Izaberi lampu i dodirni prazno mesto. Razbijene lampe popravi dodirom.")); if (MAP) takeBank(); setTimeout(tutStart, 500); }
   begin();
 };
 // ---------- Map choice on the start card: the invented quarter or real Borča quarters ----------
 const QCW = 66, QCH = 107;
 const partName = k => k === "iz" ? Tx("Izmišljeni grad") : (BQ.parts.find(p => p[0] === k) || [k, k])[1];
 if (MAP) { const li = document.querySelector("li[data-sat]"); if (li) li.textContent = Tx("Što su stanari zadovoljniji, to noću više prozora svetli. Zadovoljstvo raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više."); }   // real buildings have no bar on the roof: their windows show it
-if (MAP && MAP.part === "my" && $("introP")) $("introP").textContent = Tx`Nasledio si kvart u mestu ${partName("my").split(",")[0]}. Generator zuji, a lampe su skoro sve ugašene. Stanari plaćaju kad im je noću svetlo i kad im se lampe sviđaju.`;   // own town: the story starts there, not in Borča
-if (MAP && MAP.part === "my") { const sm = document.querySelector(".logo small"); if (sm) { sm.textContent = partName("my").split(",")[0]; sm.style.cssText = "max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block"; } }   // own town: its name under the logo
+if (isMy(MAP) && $("introP")) $("introP").textContent = Tx`Nasledio si kvart u mestu ${cityName()}. Generator zuji, a lampe su skoro sve ugašene. Stanari plaćaju kad im je noću svetlo i kad im se lampe sviđaju.`;   // own town: the story starts there, not in Borča
+if (isMy(MAP)) { const sm = document.querySelector(".logo small"); if (sm) { sm.textContent = cityName(); sm.style.cssText = "max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block"; } }   // own town: its name under the logo
 const qNum = q => q.part === "iz" ? q.num : BQ.q.filter(x => x.part === q.part).indexOf(q) + 1;
 let QPART = MAP && !IZM ? MAP.part : "c2";
+const cityP = () => CITYD && CITYD.parts || null;
+const cpName = p => (p.name || Tx(p.dir || "Centar")) + (p.no ? " " + p.no : "");
+const qpName = k => { const p = cityP() && cityP().find(p => p.k === k); return p ? cpName(p) : partName(k); };
 function drawParts() {
-  const el = $("qparts"); el.innerHTML = "";
-  for (const [k, n] of BQ.parts) { const b = document.createElement("button"); b.type = "button"; b.textContent = n; b.setAttribute("aria-pressed", String(k === QPART)); b.onclick = () => { QPART = k; drawQ(); }; el.appendChild(b); }
+  const el = $("qparts"), my = isMy({part:QPART}); el.innerHTML = "";
+  for (const [k, n] of BQ.parts) { const b = document.createElement("button"); b.type = "button"; b.textContent = n; b.setAttribute("aria-pressed", String(k === QPART || k === "my" && my)); b.onclick = () => { QPART = k; drawQ(); }; el.appendChild(b); }
+  // the town: how much of it is lit, and its parts laid out like on the map
+  const box = $("cparts"), P = cityP(); box.hidden = !my || !CITYD; box.innerHTML = ""; if (box.hidden) return;
+  const h = document.createElement("div"); h.className = "cp-h"; h.innerHTML = `<b></b><div class="gl-bar"><em></em></div>`; h.querySelector("b").textContent = Tx`${cityName()}: osvetlio si ${cityPctT()}% grada`; h.querySelector("em").style.width = Math.max(1, cityPct()) + "%"; box.appendChild(h);
+  if (!P || P.length < 2) return;
+  const g = document.createElement("div"), i0 = Math.min(...P.map(p => p.bi)), j0 = Math.min(...P.map(p => p.bj)), m = meta(); g.className = "cp-g"; g.style.gridTemplateColumns = `repeat(${Math.max(...P.map(p => p.bi)) - i0 + 1},minmax(0,1fr))`;
+  for (const p of P) {
+    const b = document.createElement("button"), qs = BQ.q.filter(q => q.part === p.k), v = qs.reduce((a, q) => a + (m.auto[q.id] ? 1 : m.cov[q.id] || 0), 0) / Math.max(1, qs.length);
+    b.type = "button"; b.style.gridColumn = p.bi - i0 + 1; b.style.gridRow = p.bj - j0 + 1; b.setAttribute("aria-pressed", String(p.k === QPART)); b.className = p.ok ? qs.length ? "ok" : "none" : "";
+    b.style.setProperty("--lit", Math.round(v * 100) + "%"); b.innerHTML = "<span></span><small></small>"; b.firstChild.textContent = cpName(p); b.lastChild.textContent = !p.ok ? "⬇" : qs.length ? Math.floor(v * 100) + "%" : Tx("nema ulica");
+    b.onclick = () => { QPART = p.k; drawQ(); if (!p.ok) partLoad(p); }; g.appendChild(b);
+  }
+  box.appendChild(g);
 }
-function qGrid() { const qs = BQ.q.filter(q => q.part === QPART), gx0 = Math.min(...qs.map(q => q.gx)), gy0 = Math.min(...qs.map(q => q.gy)); return {qs, gx0, gy0, nx:Math.max(...qs.map(q => q.gx)) - gx0 + 1, ny:Math.max(...qs.map(q => q.gy)) - gy0 + 1}; }
+function qGrid() {
+  const qs = BQ.q.filter(q => q.part === QPART), p = cityP() && cityP().find(p => p.k === QPART);
+  if (isMy({part:QPART})) return {qs, fill:(CITYD.fill || []).filter(f => f.part === QPART), gx0:1000 + 3 * (p ? p.bi : 0), gy0:3 * (p ? p.bj : 0), nx:3, ny:3};   // a part of the town is always the full 3×3
+  const gx0 = Math.min(...qs.map(q => q.gx)), gy0 = Math.min(...qs.map(q => q.gy)); return {qs, fill:[], gx0, gy0, nx:Math.max(...qs.map(q => q.gx)) - gx0 + 1, ny:Math.max(...qs.map(q => q.gy)) - gy0 + 1};
+}
 function drawQ() {
   drawParts();
   const G = qGrid(), c = $("qmap"), dpr = 2; c.width = G.nx * QCW * dpr; c.height = G.ny * QCH * dpr; c.style.maxWidth = Math.min(300, G.nx * 62) + "px"; const g = c.getContext("2d"); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const town = isMy({part:QPART}), P = town && cityP() && cityP().find(p => p.k === QPART); c.hidden = !!P && !P.ok;
   g.fillStyle = "#0e1320"; g.fillRect(0, 0, G.nx * QCW, G.ny * QCH);
-  const m = meta(), k = (QCW - 4) / W;
-  for (const q of G.qs) {
-    const x = (q.gx - G.gx0) * QCW + 2, y = (q.gy - G.gy0) * QCH + 2, av = qAvail(q.id, m), au = !!m.auto[q.id], cur = MAP && MAP.id === q.id;
-    g.save(); g.beginPath(); g.rect(x, y, QCW - 4, QCH - 4); g.clip(); g.fillStyle = "#17211b"; g.fillRect(x, y, QCW - 4, QCH - 4);
-    g.translate(x, y); g.scale(k, k); g.strokeStyle = "#59606f"; g.lineCap = "round";
-    for (const [cl, , ids] of q.roads) { g.lineWidth = STW[cl] * 1.3; g.beginPath(); ids.forEach((i, n) => n ? g.lineTo(q.nodes[2 * i], q.nodes[2 * i + 1]) : g.moveTo(q.nodes[2 * i], q.nodes[2 * i + 1])); g.stroke(); }
-    g.restore();
-    g.fillStyle = au ? "rgba(52,160,90,.35)" : av ? "rgba(241,196,83,.10)" : "rgba(4,6,12,.72)"; g.fillRect(x, y, QCW - 4, QCH - 4);
-    g.strokeStyle = cur ? "#f1c453" : au ? "#7ed39a" : av ? "rgba(241,196,83,.75)" : "rgba(120,130,150,.35)"; g.lineWidth = cur ? 3 : 1.5; g.setLineDash(av && !au && !cur ? [4, 3] : []); g.strokeRect(x + 1, y + 1, QCW - 6, QCH - 6); g.setLineDash([]);
-    g.textAlign = "center"; g.fillStyle = "rgba(8,10,20,.8)"; g.fillRect(x + 6, y + QCH / 2 - 20, QCW - 16, 36);
+  const m = meta(), gap = town ? 0 : 4, cw = QCW - gap, ch = QCH - gap, k = cw / W;
+  const land = q => {   // green and water under the streets, so the town reads as one map
+    for (const [t, f] of q.green || []) { g.fillStyle = t === 2 ? "#343741" : "#24482c"; g.beginPath(); for (let i = 0; i < f.length; i += 2) g.lineTo(f[i], f[i + 1]); g.fill(); }
+    for (const f of q.water || []) { g.beginPath(); for (let i = 0; i < f.length; i += 2) g.lineTo(f[i], f[i + 1]); if (f.length > 6 && f[0] === f[f.length - 2] && f[1] === f[f.length - 1]) { g.fillStyle = "#24507a"; g.fill(); } else { g.strokeStyle = "#24507a"; g.lineWidth = 34; g.stroke(); } }
+  };
+  for (const q of [...G.fill, ...G.qs]) {
+    const no = !q.streets, x = (q.gx - G.gx0) * QCW + gap / 2, y = (q.gy - G.gy0) * QCH + gap / 2, av = !no && qAvail(q.id, m), au = !no && !!m.auto[q.id], cur = !no && MAP && MAP.id === q.id;
+    g.save(); g.beginPath(); g.rect(x, y, cw, ch); g.clip(); g.fillStyle = "#17211b"; g.fillRect(x, y, cw, ch);
+    g.translate(x, y); g.scale(k, k); g.lineCap = "round"; g.lineJoin = "round"; if (town) land(q); g.strokeStyle = "#59606f";
+    if (q.rd) for (const [cl, f] of q.rd) { g.lineWidth = STW[cl] * 1.3; g.beginPath(); for (let i = 0; i < f.length; i += 2) g.lineTo(f[i], f[i + 1]); g.stroke(); }
+    else for (const [cl, , ids] of q.roads) { g.lineWidth = STW[cl] * 1.3; g.beginPath(); ids.forEach((i, n) => n ? g.lineTo(q.nodes[2 * i], q.nodes[2 * i + 1]) : g.moveTo(q.nodes[2 * i], q.nodes[2 * i + 1])); g.stroke(); }
+    g.restore(); g.textAlign = "center";
+    if (no) { if (q.t) { g.fillStyle = "rgba(8,10,20,.6)"; g.fillRect(x + 10, y + ch / 2 - 8, cw - 20, 16); g.font = "700 9px Barlow, sans-serif"; g.fillStyle = q.t === "voda" ? "#9cc8ee" : "#9fe0b3"; g.fillText(q.t === "voda" ? Tx("VODA") : Tx("PARK"), x + cw / 2, y + ch / 2 + 3); } continue; }
+    g.fillStyle = au ? "rgba(52,160,90,.35)" : av ? "rgba(241,196,83,.10)" : "rgba(4,6,12," + (town ? .5 : .72) + ")"; g.fillRect(x, y, cw, ch);
+    g.strokeStyle = cur ? "#f1c453" : au ? "#7ed39a" : av ? "rgba(241,196,83,.75)" : "rgba(120,130,150,.35)"; g.lineWidth = cur ? 3 : 1.5; g.setLineDash(av && !au && !cur ? [4, 3] : []); g.strokeRect(x + 1, y + 1, cw - 2, ch - 2); g.setLineDash([]);
+    g.fillStyle = "rgba(8,10,20,.8)"; g.fillRect(x + 6, y + QCH / 2 - 20, QCW - 16, 36);
     g.font = "800 16px Barlow Condensed, sans-serif"; g.fillStyle = av || au ? "#fff" : "#8f98ae"; g.fillText(String(qNum(q)), x + QCW / 2 - 2, y + QCH / 2 - 4);
     g.font = "700 9px Barlow, sans-serif"; g.fillStyle = au ? "#9fe0b3" : cur ? "#f1c453" : av ? "#ece6d6" : "#8f98ae"; g.fillText(au ? Tx("RADI SAM") : cur ? Tx("OVDE SI") : av ? "SLOBODAN" : Tx("ZAKLJUČAN"), x + QCW / 2 - 2, y + QCH / 2 + 10);
     g.font = "600 8px Barlow, sans-serif"; g.fillStyle = "#c9cfdb"; g.fillText(qStyle(q) === "stari" ? Tx("kuće · toplo") : Tx("zgrade · LED"), x + QCW / 2 - 2, y + QCH - 10);
-    if (q.lm && q.lm.length) { g.fillStyle = "#f1c453"; g.font = "700 9px Barlow, sans-serif"; g.fillText("★ " + q.lm.length, x + 12, y + 12); }
+    if (q.lm && q.lm.length) { g.fillStyle = "#f1c453"; g.font = "700 9px Barlow, sans-serif"; g.textAlign = "left"; g.fillText("★ " + q.lm.length, x + 5, y + 12); }
   }
+  if (P && !P.ok) { $("qinfo").textContent = Tx`${cpName(P)}: ovaj deo grada još nije preuzet. Dodirni ga da se preuzme.`; return; }
   const na = Object.keys(m.auto).length;
-  $("qinfo").textContent = (na ? Tx`Automatizovano ${na} od ${BQ.q.length} kvartova. Donose +${Object.values(m.auto).reduce((a, b) => a + Math.min(AUTO_MAX, b), 0)} $ svake zore. ` : "") + Tx`${partName(QPART)}: ${G.qs.length} kvartova sa pravim ulicama. ★ = prava mesta (škola, crkva, pijaca...). ` + (G.qs.some(q => m.started.includes(q.id) || m.auto[q.id]) ? Tx("Kad osvetliš 90% ulica, automatizuj kvart i otvaraju se susedni.") : Tx("Dodirni kvart odakle krećeš."));
+  $("qinfo").textContent = (na ? Tx`Automatizovano ${na} od ${BQ.q.length} kvartova. Donose +${Object.values(m.auto).reduce((a, b) => a + Math.min(AUTO_MAX, b), 0)} $ svake zore. ` : "") + Tx`${qpName(QPART)}: ${G.qs.length} kvartova sa pravim ulicama. ★ = prava mesta (škola, crkva, pijaca...). ` + (G.qs.some(q => m.started.includes(q.id) || m.auto[q.id]) ? Tx("Kad osvetliš 90% ulica, automatizuj kvart i otvaraju se susedni.") : Tx("Dodirni kvart odakle krećeš."));
 }
 // ---------- Your own town: turn OpenStreetMap data (Overpass JSON, "out geom") into playable quarters, like Borča ----------
 const CITY_V = 3;   // town data version: 2 = real building levels/colours, rows of houses kept together, more road types; 3 = pedestrian streets are streets, squares paved, no sidewalk lines. An older download is fetched again
@@ -1690,13 +1733,33 @@ const CITY = (() => {
   const CYR = "абвгдђежзијклљмнњопрстћуфхцчџшАБВГДЂЕЖЗИЈКЛЉМНЊОПРСТЋУФХЦЧЏШ", LAT = "a b v g d đ e ž z i j k l lj m n nj o p r s t ć u f h c č dž š A B V G D Đ E Ž Z I J K L Lj M N Nj O P R S T Ć U F H C Č Dž Š".split(" ");
   const lat_ = s => [...(s || "")].map(ch => { const i = CYR.indexOf(ch); return i < 0 ? ch : LAT[i]; }).join("").replace(/[„”"]/g, "");
   const hyp = Math.hypot, dist2 = (p, q) => hyp(p[0] - q[0], p[1] - q[1]);
-  function bbox(lat, lon) {   // the area the game asks for: 3×3 quarters around the point, plus a margin
-    const K = Math.cos(lat * Math.PI / 180) * 111320, hw = (NX * QW / KQ / 2 + PAD), hh = (NY * QH / KQ / 2 + PAD);
-    return [lat - hh / 110540, lon - hw / K, lat + hh / 110540, lon + hw / K];
+  const BW = NX * QW / KQ, BH = NY * QH / KQ;   // one part (3×3 quarters) in metres
+  function bbox(lat, lon, bi = 0, bj = 0) {   // the area the game asks for: one part of the town, plus a margin
+    const K = Math.cos(lat * Math.PI / 180) * 111320, hw = BW / 2 + PAD, hh = BH / 2 + PAD, cy = bj * BH, cx = bi * BW;
+    return [lat - (cy + hh) / 110540, lon + (cx - hw) / K, lat - (cy - hh) / 110540, lon + (cx + hw) / K];
   }
-  function query(lat, lon) {
-    const b = bbox(lat, lon).map(v => v.toFixed(6)).join(",");
-    return `[out:json][timeout:40];(way["highway"](${b});way["building"](${b});way["leisure"~"^(park|pitch|playground|garden)$"](${b});way["landuse"~"^(grass|meadow|park|cemetery|recreation_ground|village_green)$"](${b});way["natural"="water"](${b});way["waterway"](${b});node["amenity"~"^(school|place_of_worship|marketplace|library|kindergarten|clinic|doctors|police)$"](${b});way["amenity"~"^(school|place_of_worship|marketplace|library|kindergarten|clinic|doctors|police)$"](${b}););out geom;`;
+  function placesQ(lat, lon) {   // named parts of the town (suburbs, neighbourhoods) around the middle
+    const K = Math.cos(lat * Math.PI / 180) * 111320, w = BW * 2.5, h = BH * 2.5;
+    return `node["place"~"^(city|town|suburb|quarter|neighbourhood|village)$"](${[lat - h / 110540, lon - w / K, lat + h / 110540, lon + w / K].map(v => v.toFixed(6)).join(",")});`;
+  }
+  // The parts of the town: every block with a named neighbourhood in it, filled up to a full rectangle (no holes), at most 5×5 blocks (225 quarters). A town has at least 3×3 parts, a village one.
+  function parts(els, lat, lon, city) {
+    const K = Math.cos(lat * Math.PI / 180) * 111320, pl = [];
+    for (const e of els) { const t = e.tags || {}; if (e.type !== "node" || !t.place || !t.name) continue; const x = (e.lon - lon) * K, y = (lat - e.lat) * 110540; pl.push({n:lat_(t.name).slice(0, 28), k:t.place, x, y, bi:Math.round(x / BW), bj:Math.round(y / BH)}); }
+    const inn = p => Math.abs(p.bi) <= 2 && Math.abs(p.bj) <= 2, sub = pl.filter(p => /^(suburb|quarter|neighbourhood)$/.test(p.k)), big = sub.length || pl.some(p => /^(city|town)$/.test(p.k)) ? 1 : 0;
+    const xs = sub.filter(inn).map(p => p.bi), ys = sub.filter(inn).map(p => p.bj), i0 = Math.min(-big, ...xs), i1 = Math.max(big, ...xs), j0 = Math.min(-big, ...ys), j1 = Math.max(big, ...ys);
+    const out = [], dirs = {"0,0":"Centar", "0,-1":"Sever", "0,1":"Jug", "-1,0":"Zapad", "1,0":"Istok", "-1,-1":"Severozapad", "1,-1":"Severoistok", "-1,1":"Jugozapad", "1,1":"Jugoistok"};
+    for (let bj = j0; bj <= j1; bj++) for (let bi = i0; bi <= i1; bi++) {
+      const d = p => hyp(p.x - bi * BW, p.y - bj * BH) + (p.k === "neighbourhood" ? 600 : p.k === "quarter" ? 250 : 0), here = sub.filter(p => p.bi === bi && p.bj === bj).sort((a, b) => d(a) - d(b))[0], near = here || sub.filter(p => d(p) < 1500).sort((a, b) => d(a) - d(b))[0];
+      out.push({k:bi || bj ? `my:${bi},${bj}` : "my", bi, bj, name:near ? near.n : "", dir:near ? "" : dirs[Math.sign(bi) + "," + Math.sign(bj)]});
+    }
+    const cnt = {}, no = {}; for (const p of out) { const n = p.name || p.dir; cnt[n] = (cnt[n] || 0) + 1; }
+    for (const p of out) { const n = p.name || p.dir; if (cnt[n] > 1) p.no = no[n] = (no[n] || 0) + 1; }   // the same name on several blocks: Centar 1, Centar 2, like in Borča
+    return out;
+  }
+  function query(lat, lon, bi = 0, bj = 0, places = !bi && !bj) {
+    const b = bbox(lat, lon, bi, bj).map(v => v.toFixed(6)).join(",");
+    return `[out:json][timeout:40];(way["highway"](${b});way["building"](${b});way["leisure"~"^(park|pitch|playground|garden)$"](${b});way["landuse"~"^(grass|meadow|park|cemetery|recreation_ground|village_green)$"](${b});way["natural"="water"](${b});way["waterway"](${b});node["amenity"~"^(school|place_of_worship|marketplace|library|kindergarten|clinic|doctors|police)$"](${b});way["amenity"~"^(school|place_of_worship|marketplace|library|kindergarten|clinic|doctors|police)$"](${b});${places ? placesQ(lat, lon) : ""});out geom;`;
   }
   function inPoly(x, y, P) { let r = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, yi] = P[i], [xj, yj] = P[j]; if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) r = !r; } return r; }
   function dseg(p, a, b) { const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy, t = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2)); return [hyp(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy), t]; }
@@ -1704,7 +1767,8 @@ const CITY = (() => {
   const areaF = f => { let a = 0; const n = f.length / 2; for (let i = 0; i < n; i++) { const j = (i + 1) % n; a += f[2 * i] * f[2 * j + 1] - f[2 * j] * f[2 * i + 1]; } return Math.abs(a) / 2; };
   let seed = 1; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 
-  function build(els, lat0, lon0, idBase, gxBase) {
+  // Returns {q, fill}: playable quarters (the caller numbers them) and the places without enough streets. Together they always cover all 9 places of the part.
+  function build(els, lat0, lon0, gxBase, bi = 0, bj = 0) {
     const K = Math.cos(lat0 * Math.PI / 180) * 111320, P = (lat, lon) => [Math.round((lon - lon0) * K), Math.round((lat0 - lat) * 110540)];
     const NODE = new Map(), roads = [], foot = [], bldg = [], green = [], water = [], lms = [];
     for (const e of els) if (e.type === "way" && e.geometry && e.nodes) e.nodes.forEach((id, i) => { const g = e.geometry[i]; if (g) NODE.set(id, P(g.lat, g.lon)); });
@@ -1715,7 +1779,7 @@ const CITY = (() => {
       const pts = e.geometry.filter(Boolean).map(g => P(g.lat, g.lon)), h = t.highway;
       if (h === "pedestrian" && t.area === "yes") { green.push([2, pts]); continue; }   // a paved square (Leicester Square): drawn as pavement
       if (h in ROADC) { if (h === "service" && (t.service === "parking_aisle" || t.service === "driveway")) continue; roads.push([ROADC[h], lat_(t.name || ""), e.nodes.filter(id => NODE.has(id))]); }
-      else if (h === "footway" || h === "path" || h === "steps") { if (!["sidewalk", "crossing", "traffic_island"].includes(t.footway)) foot.push(pts); }   // big cities map every sidewalk as its own line: those only made dashed clutter beside the streets
+      else if (h === "footway" || h === "path" || h === "steps") { if (!["sidewalk", "crossing", "traffic_island"].includes(t.footway)) foot.push({pts, ids:h === "steps" ? null : e.nodes.filter(id => NODE.has(id))}); }   // big cities map every sidewalk as its own line: those only made dashed clutter beside the streets
       else if (t.building) {
         let p = pts; if (p.length > 1 && p[0][0] === p[p.length - 1][0] && p[0][1] === p[p.length - 1][1]) p = p.slice(0, -1);
         const out = [p[0]]; for (const q of p.slice(1)) if (Math.abs(q[0] - out[out.length - 1][0]) + Math.abs(q[1] - out[out.length - 1][1]) >= 2) out.push(q);
@@ -1726,13 +1790,13 @@ const CITY = (() => {
       else if (["park", "pitch", "playground", "garden"].includes(t.leisure) || ["grass", "meadow", "park", "cemetery", "recreation_ground", "village_green"].includes(t.landuse)) green.push([t.leisure === "pitch" ? 1 : 0, pts]);
       else if (t.waterway || t.natural === "water") water.push(pts);
     }
-    const ww = QW / KQ, wh = QH / KQ, ox = -NX * ww / 2, oy = -NY * wh / 2, OUT = [];
+    const ww = QW / KQ, wh = QH / KQ, ox = (bi - .5) * BW, oy = (bj - .5) * BH, OUT = [], FILL = [], part = bi || bj ? `my:${bi},${bj}` : "my";
     for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) {
       const x0 = ox + i * ww, y0 = oy + j * wh, L = p => [Math.round((p[0] - x0) * KQ * 10) / 10, Math.round((p[1] - y0) * KQ * 10) / 10];
       const M = 140, inwin = (p, m = M) => p[0] >= -m && p[0] <= QW + m && p[1] >= -m && p[1] <= QH + m;
       const used = new Map(), NO = [], ni = k => { if (!used.has(k)) { used.set(k, NO.length); NO.push(L(NODE.get(k))); } return used.get(k); };
       const R = [], names = new Map();
-      for (const [cl, name, ids] of roads) {
+      const addRoad = (cl, name, ids) => {
         let seg = [];   // keep every piece whose line crosses the window, even when both its ends are outside (a long straight street with few nodes)
         const cross = (p, q) => { if (inwin(p) || inwin(q)) return true; const x0 = -M, y0 = -M, x1 = QW + M, y1 = QH + M; if (Math.max(p[0], q[0]) < x0 || Math.min(p[0], q[0]) > x1 || Math.max(p[1], q[1]) < y0 || Math.min(p[1], q[1]) > y1) return false;
           for (let k = 1; k < 40; k++) if (inwin([p[0] + (q[0] - p[0]) * k / 40, p[1] + (q[1] - p[1]) * k / 40])) return true; return false; };
@@ -1741,10 +1805,28 @@ const CITY = (() => {
           else if (seg.length) { R.push([cl, name, seg.map(ni)]); seg = []; }
         }
         if (seg.length >= 2) R.push([cl, name, seg.map(ni)]);
+      };
+      for (const rd of roads) addRoad(...rd);
+      const lenIn = ids => { let l = 0; for (let n = 1; n < ids.length; n++) { const p = NO[ids[n - 1]], q = NO[ids[n]], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2; if (mx >= 0 && mx <= QW && my >= 0 && my <= QH) l += dist2(p, q); } return l; };
+      const total = () => R.reduce((a, [cl, , ids]) => a + (cl >= 1 ? lenIn(ids) : 0), 0);
+      // few streets (a park, a river bank, the edge of the town): the lanes and then the longest walking paths become lit streets, so the town has no hole there
+      if (total() < 2200) for (const e of R.filter(e => !e[0]).map(e => [lenIn(e[2]), e]).sort((a, b) => b[0] - a[0])) { if (e[0] < 60 || total() >= 2600) break; e[1][0] = 1; }
+      if (total() < 2200) {
+        const cand = foot.filter(f => f.ids && f.ids.length > 1).map(f => { const p = f.ids.map(id => L(NODE.get(id))); let l = 0; for (let n = 1; n < p.length; n++) { const mx = (p[n][0] + p[n - 1][0]) / 2, my = (p[n][1] + p[n - 1][1]) / 2; if (mx >= 0 && mx <= QW && my >= 0 && my <= QH) l += dist2(p[n], p[n - 1]); } return {f, p, l}; }).filter(c => c.l > 90).sort((a, b) => b.l - a.l);
+        const on = []; for (const [cl, , ids] of R) if (cl >= 1) for (let n = 1; n < ids.length; n++) on.push([NO[ids[n - 1]], NO[ids[n]]]);
+        for (const c of cand) {
+          if (total() >= 2600) break;
+          let far = 0, all = 0; for (let n = 1; n < c.p.length; n++) for (let t = 0; t <= 1; t += .25) { const s = [c.p[n - 1][0] + (c.p[n][0] - c.p[n - 1][0]) * t, c.p[n - 1][1] + (c.p[n][1] - c.p[n - 1][1]) * t]; all++; if (!on.some(([a, b]) => dseg(s, a, b)[0] < 44)) far++; }
+          if (far < all * .7) continue;   // runs along a street that is already there
+          addRoad(1, "", c.f.ids); for (let n = 1; n < c.p.length; n++) on.push([c.p[n - 1], c.p[n]]);
+        }
       }
+      const gr = green.map(([t, p]) => [t, p.map(L)]).filter(([, p]) => p.some(q => inwin(q, 20))).map(([t, p]) => [t, p.flat()]);
+      const wa = water.map(p => p.map(L)).filter(p => p.some(q => inwin(q))).map(p => p.flat());
+      const filler = () => FILL.push({gx:gxBase + bi * NX + i, gy:bj * NY + j, part, t:wa.length ? "voda" : gr.some(g => g[0] !== 2) ? "park" : "", rd:R.map(([cl, , ids]) => [cl, ids.flatMap(k => NO[k].map(Math.round))]), green:gr, water:wa});
       let inner = 0;
       for (const [cl, name, ids] of R) for (let n = 1; n < ids.length; n++) { const p = NO[ids[n - 1]], q = NO[ids[n]], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2; if (mx >= 0 && mx <= QW && my >= 0 && my <= QH && cl >= 1) { inner += dist2(p, q); if (name) names.set(name, (names.get(name) || 0) + dist2(p, q)); } }
-      if (inner < 2200) continue;   // too few streets for a game
+      if (inner < 1200) { filler(); continue; }   // really nothing to light here: drawn as the river or park it is
       const segs = []; for (const [cl, , ids] of R) for (let n = 1; n < ids.length; n++) segs.push([NO[ids[n - 1]], NO[ids[n]], STW_[cl] / 2 + 3, cl]);
       const clash = pts => {
         const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), bx0 = Math.min(...xs) - 30, bx1 = Math.max(...xs) + 30, by0 = Math.min(...ys) - 30, by1 = Math.max(...ys) + 30;
@@ -1766,17 +1848,16 @@ const CITY = (() => {
         if (pq && !clash(pq)) { bl.push([kind, pq.flat(), ...ex]); continue; }
         for (const f of [1, .85, .72, .6]) { const q = (pq || pts).map(p => [Math.round((gx + (p[0] - gx) * f) * 10) / 10, Math.round((gy + (p[1] - gy) * f) * 10) / 10]); if (!clash(q)) { bl.push([kind, q.flat(), ...ex]); break; } }
       }
-      const gr = green.map(([t, p]) => [t, p.map(L)]).filter(([, p]) => p.some(q => inwin(q, 20))).map(([t, p]) => [t, p.flat()]);
-      const wa = water.map(p => p.map(L)).filter(p => p.some(q => inwin(q))).map(p => p.flat());
-      const fo = foot.map(p => p.map(L)).filter(p => p.some(q => inwin(q))).map(p => p.flat());
+      if (bl.filter(([k, f]) => { let x = 0, y = 0; for (let n = 0; n < f.length; n += 2) { x += f[n]; y += f[n + 1]; } x /= f.length / 2; y /= f.length / 2; return k >= 1 && areaF(f) >= 150 && x > 8 && x < QW - 8 && y > 8 && y < QH - 8; }).length < 5) { filler(); continue; }   // nobody lives here (middle of a river, a big park): no one would pay for light
+      const fo = foot.map(f => f.pts.map(L)).filter(p => p.some(q => inwin(q))).map(p => p.flat());
       const lm = [];
       for (const [typ, name, p0] of lms) { const pts = p0.map(L), gx = Math.round(pts.reduce((a, p) => a + p[0], 0) / pts.length), gy = Math.round(pts.reduce((a, p) => a + p[1], 0) / pts.length); if (gx > 30 && gx < QW - 30 && gy > 60 && gy < QH - 40 && !lm.some(l => l[1] === name)) lm.push([typ, name, gx, gy, pts.length > 2 ? pts.flat() : []]); }
       // depot, generator, kiosk, bus stop, parked cars (same rules as Borča)
       const main = segs.filter(s => s[3] >= 1);
-      if (!main.length) continue;
+      if (!main.length) { filler(); continue; }
       const lmr = lmRects(lm), lotQ = {nodes:NO.flat(), roads:R, bldg:bl, green:gr}, place = (w, h, prefer, avoid) => findLot(lotQ, w, h, prefer, avoid);
-      const dep = place(66, 112, [QW - 60, 160], lmr); if (!dep) continue;
-      const gen = place(50, 112, [60, 160], [dep, ...lmr]); if (!gen) continue;
+      const dep = place(66, 112, [QW - 60, 160], lmr); if (!dep) { filler(); continue; }
+      const gen = place(50, 112, [60, 160], [dep, ...lmr]); if (!gen) { filler(); continue; }
       const c = [dep[0] + dep[2] / 2, dep[1] + dep[3] / 2]; let bp = null;
       for (const [a, b] of main) { const [d, t] = dseg(c, a, b); if (!bp || d < bp[0]) bp = [d, [Math.round((a[0] + (b[0] - a[0]) * t) * 10) / 10, Math.round((a[1] + (b[1] - a[1]) * t) * 10) / 10], Math.atan2(b[1] - a[1], b[0] - a[0])]; }
       const sideSpot = (cands, avoid) => {
@@ -1807,11 +1888,11 @@ const CITY = (() => {
       const clear = [dep, gen, ...[kiosk, bus].filter(Boolean).map(s => [s[0] - 18, s[1] - 16, 36, 30])];
       bl = bl.filter(b => !clear.some(r => rectHitsPoly(r, b[1], 5)));
       const top = [...names.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(e => e[0]);
-      OUT.push({v:CITY_V, id:idBase + OUT.length, gx:gxBase + i, gy:j, part:"my", lm, name:`Kvart ${OUT.length + 1}`, streets:top.length ? top : ["ulice bez imena"], nodes:NO.flat(), roads:R, bldg:bl, green:gr, water:wa, foot:fo, border:[], depot:dep, gen, depotPt:bp[1], depotAng:Math.round(bp[2] * 1000) / 1000, spots:[kiosk, bus], cars});
+      OUT.push({v:CITY_V, id:-1, gx:gxBase + bi * NX + i, gy:bj * NY + j, part, lm, name:"", streets:top.length ? top : ["ulice bez imena"], nodes:NO.flat(), roads:R, bldg:bl, green:gr, water:wa, foot:fo, border:[], depot:dep, gen, depotPt:bp[1], depotAng:Math.round(bp[2] * 1000) / 1000, spots:[kiosk, bus], cars});
     }
-    return OUT;
+    return {q:OUT, fill:FILL};
   }
-  return {query, build, bbox};
+  return {query, build, bbox, parts};
 })();
 
 // ---------- Daily tasks and the gift for every day in a row (one set for all quarters and towns, by the phone's calendar) ----------
@@ -1932,9 +2013,9 @@ function lvUp() {   // called right after a level is reached; returns the line f
   return Tx`Nivo ${n}! Sledeći kvart počinješ sa +${b} $.`;
 }
 function drawLevels() {
-  const L = lvGet(), n = lvNum(), m = meta(), g = invGoal(), here = k => k === "inv" ? !MAP : k.startsWith("iz") ? IZM && MAP === IZ[+k.slice(2)] : k === "my" ? MAP && MAP.part === "my" : MAP && !IZM && MAP.part !== "my";
-  const bq = BQ0.q.length, ba = Object.keys(m.auto).filter(k => BQ.q[k] && BQ.q[k].part !== "my").length;
-  const myq = CITYD ? CITYD.q.length : 0, ma = Object.keys(m.auto).filter(k => BQ.q[k] && BQ.q[k].part === "my").length;
+  const L = lvGet(), n = lvNum(), m = meta(), g = invGoal(), here = k => k === "inv" ? !MAP : k.startsWith("iz") ? IZM && MAP === IZ[+k.slice(2)] : k === "my" ? isMy(MAP) : MAP && !IZM && !isMy(MAP);
+  const bq = BQ0.q.length, ba = Object.keys(m.auto).filter(k => BQ.q[k] && !isMy(BQ.q[k])).length;
+  const myq = cityTotal(), ma = Object.keys(m.auto).filter(k => BQ.q[k] && isMy(BQ.q[k])).length;
   const stage = [Tx("Osvetli kvart do 100%"), Tx("Kupi stari kvart u Prodavnici"), Tx("Osvetli i stari kvart do 100%"), Tx("Ceo kvart zasijao")][Math.min(3, g)];
   const card = (k, num, title, sub, pct, done, btn, lock) => `<div class="gl-task lv${done ? " done" : ""}${lock ? " lock" : ""}"><div class="gl-tt"><span><em class="lv-n">${num}</em>${title}</span>${here(k) ? `<b class="lv-here">${Tx("Ovde si")}</b>` : ""}</div>` +
     `<div class="gl-bar"><em style="width:${Math.round(pct * 100)}%"></em></div><small>${sub}</small>${btn && !here(k) && !lock ? `<button class="ghost lv-go" type="button" data-go="${k}">${btn}</button>` : ""}</div>`;
@@ -1949,7 +2030,7 @@ function drawLevels() {
       if (q.style === "sea") return "";
       return card("iz" + i, String(q.num), izName(q), done ? Tx("Gotovo! Kvart je rešen.") : open ? izSub(q) : i ? Tx`Zaključano: prvo osvetli 90% kvarta ${IZ[i - 1].num}.` : Tx("Zaključano: prvo osvetli ceo izmišljeni kvart."), done ? 1 : 0, done, Tx("Igraj ovde"), !open); }).join("") +
     card("borca", "4+", Tx("Borča, prave ulice"), lvOpen("borca") ? Tx`Automatizovano kvartova: ${ba} od ${bq}. Kad kvart zasija, automatizuj ga u Prodavnici i otvara se susedni, teži.` : Tx("Zaključano: prvo osvetli ceo izmišljeni kvart."), ba / bq, ba >= bq, Tx("Izaberi kvart"), !lvOpen("borca")) +
-    card("my", "★", Tx("Tvoj grad"), !lvOpen("city") ? Tx("Zaključano: prvo osvetli ceo izmišljeni kvart.") : CITYD ? Tx`${esc(CITYD.name)}: automatizovano ${ma} od ${myq}.` : Tx("Upiši svoje mesto i igraj na pravim ulicama."), myq ? ma / myq : 0, myq && ma >= myq, CITYD ? Tx("Izaberi kvart") : Tx("Upiši grad"), !lvOpen("city")) +
+    card("my", "★", Tx("Tvoj grad"), !lvOpen("city") ? Tx("Zaključano: prvo osvetli ceo izmišljeni kvart.") : CITYD ? Tx`${esc(CITYD.name)}: automatizovano ${ma} od ${myq}.` + " " + Tx`Osvetlio si ${cityPctT()}% grada.` : Tx("Upiši svoje mesto i igraj na pravim ulicama."), myq ? ma / myq : 0, myq && ma >= myq, CITYD ? Tx("Izaberi kvart") : Tx("Upiši grad"), !lvOpen("city")) +
     IZ.map((q, i) => { if (q.style !== "sea") return ""; const open = izOpen(i), done = !!(L.iz || {})[q.id];
       return card("iz" + i, "🌊", Tx`Novi svet: ${izName(q)}`, done ? Tx("Gotovo! Grad na moru sija.") : open ? izSub(q) : Tx("Zaključano: otvara se posle prvog prestiža. Tamo su nove firme i jača banda."), done ? 1 : 0, done, Tx("Idi u novi svet"), !open); }).join("") +
     `<p class="gl-note">${Tx("Svaki novi nivo donosi bonus koji nosiš u sledeći kvart.")}</p>`;
@@ -2142,7 +2223,7 @@ function dawnExtra(net) {   // records and collection pieces on the dawn card
 const CT_KEY = "lightThemUp.cities";
 const ctGet = () => { try { const d = JSON.parse(localStorage.getItem(CT_KEY) || "{}"); return d && typeof d === "object" ? d : {}; } catch (e) { return {}; } };
 const ctShow = n => n === "~inv" ? Tx("Izmišljeni kvart") : n.startsWith("~iz") ? izName(IZ.find(q => "~iz" + q.num === n)) : n;
-const ctName = () => !MAP ? "~inv" : IZM ? "~iz" + MAP.num : MAP.part === "my" && CITYD ? CITYD.name : "Borča";
+const ctName = () => !MAP ? "~inv" : IZM ? "~iz" + MAP.num : isMy(MAP) && CITYD ? CITYD.name : "Borča";
 const ctScore = c => Math.round(c.cover * 10 + Math.min(c.nights, 100) * 3 + c.pay / 10);   // light first, then how long and how well
 function ctDawn(pay) {   // called every dawn
   const d = ctGet(), k = ctName(), c = Object.assign({cover:0, nights:0, pay:0, lamps:0, t:0}, d[k]);
@@ -2182,7 +2263,7 @@ const CDB = (() => {
   const tx = (mode, fn) => db().then(d => new Promise((ok, no) => { const t = d.transaction("cities", mode), st = t.objectStore("cities"), r = fn(st); t.oncomplete = () => ok(r && r.result); t.onerror = () => no(t.error); }));
   return {key:(lat, lon) => (+lat).toFixed(3) + "," + (+lon).toFixed(3),
     get:k => tx("readonly", st => st.get(k)).catch(() => null),
-    put:rec => tx("readwrite", st => st.put(rec)).then(() => CDB.all()).then(a => Promise.all(a.slice(6).map(x => tx("readwrite", st => st.delete(x.key))))).catch(() => null),
+    put:rec => tx("readwrite", st => st.put(rec)).then(() => CDB.all()).then(a => Promise.all(a.slice(6).filter(x => !localStorage.getItem("lightThemUp.prog." + x.key) && !(CITYD && CDB.key(CITYD.lat, CITYD.lon) === x.key)).map(x => tx("readwrite", st => st.delete(x.key))))).catch(() => null),
     all:() => tx("readonly", st => st.getAll()).then(a => (a || []).sort((x, y) => y.t - x.t)).catch(() => [])};
 })();
 async function cityRecent() {   // up to 3 buttons for the last downloaded towns
@@ -2191,60 +2272,129 @@ async function cityRecent() {   // up to 3 buttons for the last downloaded towns
 }
 function cityLink(c) { const u = new URL(location.href); u.search = ""; u.hash = ""; u.searchParams.set("city", c.name); u.searchParams.set("lat", (+c.lat).toFixed(5)); u.searchParams.set("lon", (+c.lon).toFixed(5)); return u.toString(); }
 const CITY_HOSTS = ["https://overpass-api.de/api/interpreter", "https://lz4.overpass-api.de/api/interpreter", "https://z.overpass-api.de/api/interpreter", "https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+// asks all map servers at once (40 s each); the first answer wins. If none answers, tries again after a pause (busy servers often answer a bit later). Gives {data, why}
+async function cityFetch(query, say, name, ROUNDS = 3) {
+  let data = null, why = "";
+  for (let round = 1; round <= ROUNDS && !data; round++) {
+    if (round > 1) { const wait = round === 2 ? 6 : 15; for (let k = wait; k > 0; k--) { say(Tx`Serveri sa mapama su zauzeti. Pokušavam ponovo za ${k} s…`); await new Promise(r => setTimeout(r, 1000)); } why = ""; }
+    const acs = CITY_HOSTS.map(() => new AbortController()), t0 = Date.now(), body = "data=" + encodeURIComponent(query);
+    const tick = setInterval(() => say(Tx`Preuzimam ulice za „${name}"… server ${round}/${ROUNDS}, ${Math.round((Date.now() - t0) / 1000)} s`), 1000), kill = setTimeout(() => acs.forEach(a => a.abort()), 40000);
+    const one = (h, ac) => fetch(h, {method:"POST", body, headers:{"Content-Type":"application/x-www-form-urlencoded"}, signal:ac.signal}).then(async r => {
+      if (!r.ok) { why = r.status === 429 ? Tx("server je zauzet (previše zahteva)") : r.status >= 500 ? Tx("serveri sa mapama su trenutno preopterećeni") : Tx`server javlja grešku ${r.status}`; throw 0; }
+      const d = await r.json(); if (!d || !d.elements || d.remark && !d.elements.length) throw 0; return d; }, e => { if (!why || ac.signal.aborted) why = ac.signal.aborted ? Tx("server se ne javlja (isteklo 40 s)") : Tx("nema veze sa serverom (internet ili blokada)"); throw e; });
+    try { data = await Promise.any(CITY_HOSTS.map((h, k) => one(h, acs[k]))); acs.forEach(a => a.abort()); } catch (e) {}
+    finally { clearInterval(tick); clearTimeout(kill); }
+  }
+  return {data, why};
+}
+// ---------- The town on the device ----------
+// The whole town (all downloaded parts, with houses) is in IndexedDB. localStorage holds the part being played in full and the others "lite" (streets only), so a big city fits.
+// A quarter's number (id) is its place in the list and saves are stored by it: quarters are only ever added at the end, never moved or removed.
+function qLite(q) {
+  if (q.lite) return q;
+  return {v:q.v, id:q.id, gx:q.gx, gy:q.gy, part:q.part, lite:1, st:qStyle(q), streets:q.streets.slice(0, 2), lm:(q.lm || []).map(l => l[0]), rd:q.roads.filter(([cl]) => cl >= 1).map(([cl, , ids]) => [cl, ids.flatMap(i => [Math.round(q.nodes[2 * i]), Math.round(q.nodes[2 * i + 1])])])};
+}
+const cityRec = c => ({name:c.name, lat:c.lat, lon:c.lon, cc:c.cc, parts:c.parts, fill:c.fill});
+function cityStore(c, part, inDb) { localStorage.setItem("lightThemUp.city", JSON.stringify({...cityRec(c), q:c.q.map(q => inDb && q.part !== part ? qLite(q) : q)})); }
+async function cityDb(c) {   // the full copy; true only if it is really there
+  const key = CDB.key(c.lat, c.lon); if (c.q.some(q => q.lite)) return false;
+  await CDB.put({key, ...cityRec(c), q:c.q, t:Date.now()}); const b = await CDB.get(key); return !!(b && b.q && b.q.length === c.q.length);
+}
+async function cityFull() {   // the played town with every quarter in full, as far as this device still has it
+  const h = await CDB.get(CDB.key(CITYD.lat, CITYD.lon)), byId = new Map(((h && h.q) || []).map(q => [q.id, q]));
+  return {...cityRec(CITYD), q:CITYD.q.map(q => { if (!q.lite) return q; const b = byId.get(q.id); return b && !b.lite && b.gx === q.gx && b.gy === q.gy ? b : q; })};
+}
+function cityMerge(c, got, idBase) {   // new quarters go to the end of the list; the ones already there keep their number, streets and progress
+  const at = (a, f) => a.findIndex(q => q.gx === f.gx && q.gy === f.gy); c.fill = c.fill || [];
+  for (const n of got.q) { const i = at(c.q, n); if (i < 0) c.q.push({...n, id:idBase + c.q.length}); else if (c.q[i].lite) c.q[i] = {...n, id:c.q[i].id}; }
+  for (const f of got.fill) if (at(c.q, f) < 0 && at(c.fill, f) < 0) c.fill.push(f);
+}
+function cityUse(c, part) {   // the running game sees the new quarters at once, without a reload
+  const n0 = BQ0.q.length; CITYD.parts = c.parts; CITYD.fill = c.fill;
+  c.q.forEach((q, i) => { if (i >= CITYD.q.length) { const x = q.part === part ? q : qLite(q); CITYD.q.push(x); BQ.q[n0 + i] = x; } }); cityPctT0 = 0;
+}
+const citySame = () => { try { const d = JSON.parse(localStorage.getItem("lightThemUp.city")); return !NOSAVE && d.lat === CITYD.lat && d.lon === CITYD.lon; } catch (e) { return false; } };
+let cityBusy = false;
+async function cityAdd(p, say, rounds, openPart) {   // downloads one part of the played town; p = null: the middle again, to fill the holes of a town downloaded before 30 Dec 2026 and to learn its parts
+  if (cityBusy) return false; cityBusy = true;
+  try {
+    const bi = p ? p.bi : 0, bj = p ? p.bj : 0, {data, why} = await cityFetch(CITY.query(CITYD.lat, CITYD.lon, bi, bj), say, p ? cpName(p) : cityName(), rounds);
+    if (!data) { say(Tx`Mapa ne može da se preuzme: ${why}. Probaj ponovo za minut.`); return false; }
+    say(Tx("Pravim kvartove…")); await new Promise(r => setTimeout(r, 50));
+    const got = CITY.build(data.elements, CITYD.lat, CITYD.lon, 1000, bi, bj), c = await cityFull(); if (!citySame()) return false;
+    if (!c.parts) c.parts = CITY.parts(data.elements, CITYD.lat, CITYD.lon);
+    cityMerge(c, got, BQ0.q.length); c.parts.find(x => x.bi === bi && x.bj === bj).ok = 1;
+    const db = await cityDb(c); if (!citySame()) return false;
+    const keep = openPart || (isMy(MAP) ? MAP.part : "my");   // the part that stays in full in localStorage
+    try { cityStore(c, keep, db); } catch (e) { say(Tx("Nema mesta za čuvanje mape na ovom uređaju.")); return false; }
+    cityUse(c, keep); return true;
+  } finally { cityBusy = false; }
+}
+async function partLoad(p) {
+  const say = t => { if (QPART === p.k) $("qinfo").textContent = t; }; if (cityBusy) { say(Tx("Sačekaj, još preuzimam drugi deo grada.")); return; }
+  say(Tx`Preuzimam ulice za „${cpName(p)}"… (do pola minuta)`);
+  if (await cityAdd(p, say, 3) && !$("qbox").hidden) drawQ();
+}
+async function cityOpen(q) {   // a quarter in another part: put that part in full where the game reads it, then go there
+  $("qinfo").textContent = Tx("Otvaram kvart…");
+  let c = await cityFull(); const has = c => !c.q.some(x => x.part === q.part && x.lite);
+  if (!has(c)) { const p = cityP().find(p => p.k === q.part); if (!await cityAdd(p, t => { $("qinfo").textContent = t; }, 3, q.part)) return; }   // the full copy is gone (another phone, cleaned storage): download that part again
+  else { if (!citySame()) return; const db = c.q.every(x => !x.lite); try { localStorage.setItem("lightThemUp.city", JSON.stringify({...cityRec(c), q:c.q.map(x => x.part !== q.part && (db || x.lite) ? qLite(x) : x)})); } catch (e) { $("qinfo").textContent = Tx("Nema mesta za čuvanje mape na ovom uređaju."); return; } }
+  goMap("borca:" + q.id);
+}
+async function cityUpgrade() {   // a town downloaded before: fill its holes and name its parts, quietly, without touching what is already there
+  if (!CITYD || CITYD.parts || navigator.onLine === false) return;
+  if (await cityAdd(null, () => {}, 1) && !$("qbox").hidden) drawQ();
+}
+setTimeout(cityUpgrade, 2500);
 async function cityLoad(lat, lon, name, cc) {
   const say = t => { $("cityMsg").textContent = t; };
   $("cityGo").disabled = $("cityGeo").disabled = true;
   try {
     let key = CDB.key(lat, lon), hit = await CDB.get(key);
     if (!hit) { const near = (await CDB.all()).find(c => Math.abs(c.lat - lat) < .01 && Math.abs(c.lon - lon) < .015); if (near) { hit = near; key = near.key; lat = near.lat; lon = near.lon; } }   // the same town searched again by name lands a few metres off: use the copy already downloaded
-    let q = hit && hit.q && hit.q[0] && hit.q[0].v >= CITY_V ? hit.q : null;
+    let q = hit && hit.q && hit.q[0] && hit.q[0].v >= CITY_V ? hit.q : null, parts = q && hit.parts, fill = q && hit.fill;
     let stale = !!(hit && hit.q && !q);   // downloaded with an older version: fetch it again (its quarters change, so its old progress can't be kept)
+    const base = BQ0.q.length;
     if (!q) {
-    say(Tx`Preuzimam ulice za „${name}"… (do pola minuta)`);
-    let data = null;
-    let why = "";
-    const ROUNDS = 3;
-    for (let round = 1; round <= ROUNDS && !data; round++) {   // all map servers are asked at once (40 s each); the first answer wins. If none answers, try again after a pause (busy servers often answer a bit later)
-      if (round > 1) { const wait = round === 2 ? 6 : 15; for (let k = wait; k > 0; k--) { say(Tx`Serveri sa mapama su zauzeti. Pokušavam ponovo za ${k} s…`); await new Promise(r => setTimeout(r, 1000)); } why = ""; }
-      const acs = CITY_HOSTS.map(() => new AbortController()), t0 = Date.now(), body = "data=" + encodeURIComponent(CITY.query(lat, lon));
-      const tick = setInterval(() => say(Tx`Preuzimam ulice za „${name}"… server ${round}/${ROUNDS}, ${Math.round((Date.now() - t0) / 1000)} s`), 1000), kill = setTimeout(() => acs.forEach(a => a.abort()), 40000);
-      const one = (h, ac) => fetch(h, {method:"POST", body, headers:{"Content-Type":"application/x-www-form-urlencoded"}, signal:ac.signal}).then(async r => {
-        if (!r.ok) { why = r.status === 429 ? Tx("server je zauzet (previše zahteva)") : r.status >= 500 ? Tx("serveri sa mapama su trenutno preopterećeni") : Tx`server javlja grešku ${r.status}`; throw 0; }
-        const d = await r.json(); if (!d || !d.elements) throw 0; return d; }, e => { if (!why || ac.signal.aborted) why = ac.signal.aborted ? Tx("server se ne javlja (isteklo 40 s)") : Tx("nema veze sa serverom (internet ili blokada)"); throw e; });
-      try { data = await Promise.any(CITY_HOSTS.map((h, k) => one(h, acs[k]))); acs.forEach(a => a.abort()); } catch (e) {}
-      finally { clearInterval(tick); clearTimeout(kill); }
+      say(Tx`Preuzimam ulice za „${name}"… (do pola minuta)`);
+      const {data, why} = await cityFetch(CITY.query(lat, lon), say, name);
+      if (!data && stale) { q = hit.q; stale = false; }   // the map servers are down: play the copy downloaded before (the new look comes next time)
+      else if (!data) { say(Tx`Mapa ne može da se preuzme: ${why}. Probaj ponovo za minut.`); return; }
+      else {
+        say(Tx("Pravim kvartove…")); await new Promise(r => setTimeout(r, 50));
+        const got = CITY.build(data.elements || [], lat, lon, 1000);
+        if (!got.q.length) { say(Tx("Ovde nema dovoljno ulica za igru. Probaj centar mesta ili neki gušći deo.")); return; }
+        q = got.q.map((x, i) => ({...x, id:base + i})); fill = got.fill; parts = CITY.parts(data.elements, lat, lon); parts.find(p => p.k === "my").ok = 1;
+      }
     }
-    if (!data && stale) { q = hit.q; stale = false; }   // the map servers are down: play the copy downloaded before (the new look comes next time)
-    else if (!data) { say(Tx`Mapa ne može da se preuzme: ${why}. Probaj ponovo za minut.`); return; }
-    else {
-    say(Tx("Pravim kvartove…")); await new Promise(r => setTimeout(r, 50));
-    q = CITY.build(data.elements || [], lat, lon, BQ0.q.length, 1000);
-    if (!q.length) { say(Tx("Ovde nema dovoljno ulica za igru. Probaj centar mesta ili neki gušći deo.")); return; }
-    }
-    }
-    const base = BQ0.q.length; CDB.put({key, name, lat, lon, cc, q, t:Date.now()}); RECS_ADD_CITY(name);
     const PK = "lightThemUp.prog.", same = CITYD && CDB.key(CITYD.lat, CITYD.lon) === key;
+    let city = {name, lat, lon, cc, q, parts:parts || undefined, fill:fill || undefined};
+    if (same && !stale) { city = await cityFull(); q = city.q; }   // the town being played: what the game has now is the newest
+    const inDb = await cityDb(city); RECS_ADD_CITY(name);
+    const END = base + 400;   // 400: room for every quarter of the biggest town (25 parts)
     let m = meta();
+    const playIn = m => q.find(x => m.started.includes(x.id) && !m.auto[x.id]) || q.find(x => !m.auto[x.id]) || q[0];
     if (stale) try {
       localStorage.removeItem(PK + key);
-      if (same) { NOSAVE = true; for (let id = base; id < base + 20; id++) localStorage.removeItem("lightThemUp.borca.q" + id); for (const k of Object.keys(m.auto)) if (+k >= base) delete m.auto[k]; m.started = m.started.filter(k => k < base); metaSave(m); localStorage.setItem("lightThemUp.city", JSON.stringify({name, lat, lon, q})); }
+      if (same) { NOSAVE = true; for (let id = base; id < END; id++) localStorage.removeItem("lightThemUp.borca.q" + id); for (const o of [m.auto, m.cov]) for (const k of Object.keys(o)) if (+k >= base && +k < END) delete o[k]; m.started = m.started.filter(k => k < base || k >= END); metaSave(m); }
     } catch (e) {}
     try {   // every town keeps its own progress: park the old town's saves and quarters, bring back this town's
       if (!same) {
-        if (S.started && MAP && MAP.part === "my") { save(); NOSAVE = true; }
-        const pr = {saves:{}, auto:{}, started:m.started.filter(k => k >= base)};
-        for (let id = base; id < base + 20; id++) { const v = localStorage.getItem("lightThemUp.borca.q" + id); if (v) pr.saves[id] = v; localStorage.removeItem("lightThemUp.borca.q" + id); }
-        for (const k of Object.keys(m.auto)) if (+k >= base) { pr.auto[k] = m.auto[k]; delete m.auto[k]; }
-        m.started = m.started.filter(k => k < base);
+        if (S.started && isMy(MAP)) { save(); NOSAVE = true; m = meta(); }
+        const pr = {saves:{}, auto:{}, cov:{}, started:m.started.filter(k => k >= base && k < END)};
+        for (let id = base; id < END; id++) { const v = localStorage.getItem("lightThemUp.borca.q" + id); if (v) pr.saves[id] = v; localStorage.removeItem("lightThemUp.borca.q" + id); }
+        for (const f of ["auto", "cov"]) for (const k of Object.keys(m[f])) if (+k >= base && +k < END) { pr[f][k] = m[f][k]; delete m[f][k]; }
+        m.started = m.started.filter(k => k < base || k >= END);   // 900+ are the invented quarters
         if (CITYD && (pr.started.length || Object.keys(pr.auto).length || Object.keys(pr.saves).length)) localStorage.setItem(PK + CDB.key(CITYD.lat, CITYD.lon), JSON.stringify(pr));
         const back = JSON.parse(localStorage.getItem(PK + key) || "null");
-        if (back) { for (const id in back.saves) localStorage.setItem("lightThemUp.borca.q" + id, back.saves[id]); Object.assign(m.auto, back.auto); m.started.push(...back.started); localStorage.removeItem(PK + key); }
+        if (back) { for (const id in back.saves) localStorage.setItem("lightThemUp.borca.q" + id, back.saves[id]); Object.assign(m.auto, back.auto); Object.assign(m.cov, back.cov || {}); m.started.push(...back.started); localStorage.removeItem(PK + key); }
         metaSave(m);
-        localStorage.setItem("lightThemUp.city", JSON.stringify({name, lat, lon, q}));
       }
+      cityStore(city, playIn(m).part, inDb);
     } catch (e) { say(Tx("Nema mesta za čuvanje mape na ovom uređaju.")); return; }
     const last = q.find(x => m.started.includes(x.id) && !m.auto[x.id]) || q.find(x => !m.auto[x.id]) || q[0];
-    const local = cc && LANGS[CC_LANG[cc]] ? CC_LANG[cc] : null, go = () => goMap("borca:" + last.id, !same && !!MAP && MAP.part === "my");
+    const local = cc && LANGS[CC_LANG[cc]] ? CC_LANG[cc] : null, go = () => last.lite ? cityOpen(last) : goMap("borca:" + last.id, !same && isMy(MAP));
     const offer = [...new Set([LANG, "en", local].filter(l => l && LANGS[l]))];
     if (cc && offer.length > 1 && (local !== LANG || LANG !== "en")) {   // a town abroad: offer my language, English and the local one; never switch by itself
       $("cityMsg").innerHTML = ""; $("cityMsg").append(Tx`Gotovo: ${q.length} kvartova. Na kom jeziku da igraš?`);
@@ -2299,6 +2449,7 @@ $("qmap").onclick = e => {
   const q = G.qs.find(q => x >= q.gx * QCW && x < (q.gx + 1) * QCW && y >= q.gy * QCH && y < (q.gy + 1) * QCH); if (!q) return;
   if (MAP && q.id === MAP.id) { $("qinfo").textContent = Tx`Već si u kvartu ${qNum(q)} (${q.streets.slice(0, 2).join(", ")}). Dodirni dugme ispod.`; return; }
   if (!qAvail(q.id, meta())) { $("qinfo").textContent = Tx`Kvart ${qNum(q)} (${q.streets.slice(0, 2).join(", ")}) je zaključan. Automatizuj kvart pored njega da ga otvoriš.`; return; }
+  if (q.lite) { cityOpen(q); return; }
   goMap("borca:" + q.id);
 };
 if (MAP) $("mapBorca").textContent = Tx("Nazad na izmišljeni kvart");
@@ -2567,7 +2718,7 @@ function step(dt) {
   S.t += dt; S.flashCd = Math.max(0, S.flashCd - dt);
   if (S.phase === "night" && S.boAt > 0 && S.phaseT < S.boAt && dt > 0) {   // blackout in all of Borča: only the UPS keeps lamps on
     S.boAt = -1; S.trip = 14 + 2 * Math.min(5, BL); SFX.outage(); S.thiefT = Math.min(S.thiefT, 3);
-    banner((!MAP ? Tx("Nestala struja u celom gradu!") : MAP.part === "my" ? Tx`Nestala struja u celom mestu: ${partName("my").split(",")[0]}!` : IZM ? Tx("Nestala struja u celom gradu!") : Tx("Nestala struja u celoj Borči!")), S.ups ? Tx("UPS baterija drži deo lampi. Banda jedva čeka mrak!") : Tx("Sve lampe su ugašene. UPS baterija iz Prodavnice bi ih držala upaljene."));
+    banner((!MAP ? Tx("Nestala struja u celom gradu!") : isMy(MAP) ? Tx`Nestala struja u celom mestu: ${cityName()}!` : IZM ? Tx("Nestala struja u celom gradu!") : Tx("Nestala struja u celoj Borči!")), S.ups ? Tx("UPS baterija drži deo lampi. Banda jedva čeka mrak!") : Tx("Sve lampe su ugašene. UPS baterija iz Prodavnice bi ih držala upaljene."));
     if (!S.gang.gone) { spawnHood(false); spawnHood(false); }
   }
   if (S.phase === "night" && S.outAt > 0 && S.phaseT < S.outAt && dt > 0) { S.outAt = -1; S.out = 9; SFX.outage(); tip("outage", Tx("Generator štuca!"), Tx("Nekoliko sekundi radi samo pola struje i deo lampi se gasi. Lopovi i banda jedva čekaju mrak!")); msg(Tx("Generator štuca! 9 sekundi pola struje."), true); }
@@ -5183,7 +5334,7 @@ function render() {
   const gl = MAP && S.goal >= 1 ? (S.auto ? Tx("Kvart radi sam") : Tx("Cilj: automatizuj kvart")) : S.goal === 0 ? Tx`Cilj: osvetli ceo kvart (${Math.floor(S.cover * 100)}%)` : S.goal === 1 ? Tx("Cilj: kupi stari kvart") : S.goal === 2 ? Tx`Cilj: osvetli i stari kvart (${Math.floor(S.cover * 100)}%)` : Tx("Svi ciljevi ispunjeni");
   const wl0 = S.phase === "night" && S.tariff > 1 ? Tx("Skupa struja +40%") : "";
   const wl = rushLabel() || evLabel() || (S.phase === "night" ? WX_LABEL() : "");
-  const hl = S.phase === "day" ? Tx("Dan: popravke −50%") : S.patrol ? Tx("Patrola obilazi kvart…") : S.calm > 0 ? Tx`Mirno još ${fmtT(S.calm)}` : S.night < GANG_N ? Tx("Huligani dolaze od 2. noći") : BL && S.night === 1 && S.phase === "night" ? (MAP && (MAP.part === "my" || IZM) ? Tx`Težina ${BL + 1}: banda te već zna` : Tx`Težina Borče ${BL + 1}: banda te već zna`) : "";
+  const hl = S.phase === "day" ? Tx("Dan: popravke −50%") : S.patrol ? Tx("Patrola obilazi kvart…") : S.calm > 0 ? Tx`Mirno još ${fmtT(S.calm)}` : S.night < GANG_N ? Tx("Huligani dolaze od 2. noći") : BL && S.night === 1 && S.phase === "night" ? (MAP && (isMy(MAP) || IZM) ? Tx`Težina ${BL + 1}: banda te već zna` : Tx`Težina Borče ${BL + 1}: banda te već zna`) : "";
   let ly;
   if (compact) {
     ctx.font = "600 12px Barlow, sans-serif"; const chips = [];
@@ -5191,6 +5342,7 @@ function render() {
     chips.push({w:ctx.measureText(sp + "%").width + 30, draw:(x, y) => { face(x + 12, y + 10, sp > 60 ? 1 : sp > 30 ? 0 : -1); ctx.fillStyle = sc2; ctx.fillText(sp + "%", x + 22, y + 15); }});   // satisfaction
     const tones = [MAP ? DIST0 : "novi", S.unlocked && !MAP ? "stari" : null].filter(Boolean).map(d => districtTone(d)).filter(t => t.tones.size);
     for (const t of tones) { const ok = !!t.tone, tx = ok ? "+25%" : "0%"; chips.push({w:ctx.measureText(tx).width + 26, draw:(x, y) => { ctx.fillStyle = ok ? "#7ed39a" : "#f1c453"; ctx.beginPath(); ctx.arc(x + 10, y + 10, 3.5, 0, 6.28); ctx.fill(); ctx.fillText(tx, x + 18, y + 15); }}); }   // same light colour bonus
+    if (TOWN) { const t = `${cityName().slice(0, 14)} ${cityPctT()}%`; chips.push({w:ctx.measureText(t).width + 14, draw:(x, y) => { ctx.fillStyle = "#f1c453"; ctx.fillText(t, x + 7, y + 15); }}); }   // how much of the whole town is lit
     if (S.goal !== 0 && S.goal !== 2) { const t = gl; chips.push({w:ctx.measureText(t).width + 14, draw:(x, y) => { ctx.fillStyle = "#f1c453"; ctx.fillText(t, x + 7, y + 15); }}); }
     const alert = [reqLabel(), wl, wl0, S.heat ? Tx("Toplotna mapa: crveno = nezadovoljni") : "", hl].find(Boolean);
     if (alert) chips.push({w:ctx.measureText(alert).width + 14, draw:(x, y) => { ctx.fillStyle = "#c9cfdb"; ctx.fillText(alert, x + 7, y + 15); }});
@@ -5198,7 +5350,7 @@ function render() {
     for (const c of chips) { if (x + c.w > UW - 6 && x > 6) { x = 6; y += 24; } ctx.fillStyle = "rgba(8,10,20,.78)"; ctx.beginPath(); ctx.roundRect(x, y, c.w, 20, 10); ctx.fill(); c.draw(x, y); x += c.w + 5; }
     ly = y + 22; S.hudB = (y + 24) * UK;
   } else {
-  const left = [toneLine(MAP ? DIST0 : "novi"), S.unlocked && !MAP ? toneLine("stari") : null, [Tx`Zadovoljstvo ${sp}% · nesrećni uz ${S.moodSad} lamp${S.moodSad === 1 ? "u" : "i"}`, sp > 60 ? "#7ed39a" : sp > 30 ? "#f1c453" : "#ff9d8f", true]].filter(Boolean);
+  const left = [toneLine(MAP ? DIST0 : "novi"), S.unlocked && !MAP ? toneLine("stari") : null, [Tx`Zadovoljstvo ${sp}% · nesrećni uz ${S.moodSad} lamp${S.moodSad === 1 ? "u" : "i"}`, sp > 60 ? "#7ed39a" : sp > 30 ? "#f1c453" : "#ff9d8f", true], TOWN ? [Tx`${cityName()}: osvetlio si ${cityPctT()}% grada`, "#f1c453"] : null].filter(Boolean);
   left.forEach(([t, c, f], i) => { const w2 = ctx.measureText(t).width + 16 + (f ? 16 : 0); ctx.fillStyle = "rgba(8,10,20,.8)"; ctx.fillRect(8, 8 + i * 26, w2, 22); if (f) face(22, 19 + i * 26, sp > 60 ? 1 : sp > 30 ? 0 : -1); ctx.fillStyle = c; ctx.fillText(t, f ? 32 : 16, 24 + i * 26); });
   ly = 8 + left.length * 26;
   ctx.fillStyle = "rgba(8,10,20,.8)"; ctx.fillRect(8, ly, 160, 8); ctx.fillStyle = S.cover > .95 ? "#7ed39a" : "#f1c453"; ctx.fillRect(9, ly + 1, 158 * S.cover, 6);

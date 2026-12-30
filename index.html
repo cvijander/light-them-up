@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="styles.css?v=202612301500">
+<link rel="stylesheet" href="styles.css?v=202612301540">
 </head>
 <body>
 
@@ -179,7 +179,7 @@
   <div class="card" role="dialog" aria-labelledby="ovTitle">
     <div class="card-body">
       <h3 id="ovTitle" class="glogo-h" aria-label="Light Them Up"><img class="glogo" alt="Light Them Up" src="slike/logo-scena.webp"></h3>
-      <div id="qbox" hidden><div class="qparts" id="qparts"></div><canvas id="qmap" aria-label="Kvartovi Centra 2"></canvas><p class="qinfo" id="qinfo"></p><div class="city" id="cityBox"><b>Tvoj grad</b><p class="qinfo">Upiši mesto ili deo grada, ili uzmi svoju lokaciju. Igra preuzme prave ulice i napravi kvartove. Treba internet.</p><div class="city-row"><input id="cityQ" type="text" placeholder="npr. Pančevo, Kotež" autocomplete="off"><button type="button" id="cityGo">Preuzmi</button></div><button class="ghost" id="cityGeo" type="button">Moja lokacija</button><p class="qinfo" id="cityMsg" aria-live="polite"></p><div class="city-recent" id="cityRecent" hidden></div><button class="ghost" id="cityShare" type="button" hidden>Podeli svoj grad</button></div><p class="qinfo">Mapa © OpenStreetMap saradnici, licenca ODbL.</p></div>
+      <div id="qbox" hidden><div class="qparts" id="qparts"></div><div class="cparts" id="cparts" hidden></div><canvas id="qmap" aria-label="Kvartovi Centra 2"></canvas><p class="qinfo" id="qinfo"></p><div class="city" id="cityBox"><b>Tvoj grad</b><p class="qinfo">Upiši mesto ili deo grada, ili uzmi svoju lokaciju. Igra preuzme prave ulice i napravi kvartove. Treba internet.</p><div class="city-row"><input id="cityQ" type="text" placeholder="npr. Pančevo, Kotež" autocomplete="off"><button type="button" id="cityGo">Preuzmi</button></div><button class="ghost" id="cityGeo" type="button">Moja lokacija</button><p class="qinfo" id="cityMsg" aria-live="polite"></p><div class="city-recent" id="cityRecent" hidden></div><button class="ghost" id="cityShare" type="button" hidden>Podeli svoj grad</button></div><p class="qinfo">Mapa © OpenStreetMap saradnici, licenca ODbL.</p></div>
       <p id="introP">Nasledio si kvart u Borči. Generator zuji, a lampe su skoro sve ugašene. Stanari plaćaju kad im je noću svetlo i kad im se lampe sviđaju.</p>
       <ul>
         <li><b>Najlakše: prevuci svetiljku</b> prstom iz donje trake na mapu i pusti je bilo gde pored ulice ili u parku. Isprekidani krugovi su samo predlozi. Radar pokaže koliko svetla dobijaš.</li>
@@ -215,9 +215,9 @@
   </div>
 </div>
 
-<script src="i18n.js?v=202612301500"></script>
+<script src="i18n.js?v=202612301540"></script>
 <script src="borca-map.js?v=202611301900"></script>
 <script src="inv-maps.js?v=202611301900"></script>
-<script src="game.js?v=202612301500"></script>
+<script src="game.js?v=202612301540"></script>
 </body>
 </html>
