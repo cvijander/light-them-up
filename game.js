@@ -546,6 +546,7 @@ function drawBgMap(c) {
     const h = b.house != null ? houses[b.house] : null, fac = h && (S.zInd && inRect(h.cx, h.cy, ZONES2.ind.r) || MAP.style === "ind" && h.k === 1 && h.w * h.h > 3000);   // warehouses get the ribbed factory roof
     const z = bz(b), rc = fac ? "#5b6068" : h ? h.roof : b.roof || "#3c4049";
     for (let k = 0, ks = Math.max(.4, 1.5 / VZ); k < z; k += ks) { c.fillStyle = shade(rc, k < z * .5 ? .5 : .62); c.save(); c.translate(UPV.x * k, UPV.y * k); polyPath(c, b.f); c.fill(); c.restore(); }   // walls: the outline stacked up
+    if (!fac) drawPanes(c, b, z);
     c.save(); c.translate(UPV.x * z, UPV.y * z); c.fillStyle = rc; polyPath(c, b.f); c.fill();
     polyPath(c, b.f); c.clip(); c.fillStyle = "rgba(255,255,255,.06)"; c.fillRect(b.x0, b.y0, (b.x1 - b.x0) / 2, b.y1 - b.y0);
     if (fac) { c.fillStyle = "#6e747d"; for (let x = b.x0 + 3; x < b.x1 - 4; x += 8) c.fillRect(x, b.y0 + 3, 5, b.y1 - b.y0 - 6); }
@@ -857,34 +858,35 @@ function facade(h) {
   else if (kind === "house") { row(0, h.w, .32, .38, 10, 4); row(1, h.h, .32, .38, 11, 4); if (win.length) { const d = win.find(w => !w.s && w.u > h.w * .35) || win[0]; Object.assign(d, {t:0, dt:.56, door:true}); } }
   return (h.fz = {kind, win, awn:AWN[hrand(h, 2) * AWN.length | 0]});
 }
-// Where a house shows its four lit windows (on the roof, seen from above). Invented houses: fixed spots. Real buildings
-// (any shape, an L or a long diagonal row): spots inside the outline, spread out, and fewer on a small building.
-function winPts(h) {
-  if (h.wp) return h.wp;
-  const base = [[.25, .28], [.68, .28], [.25, .68], [.68, .68]].map(([a, b]) => [h.x + h.w * a, h.y + h.h * b]);
-  if (!h.poly) { h.bar = [h.cx, h.y + h.h - 12]; return (h.wp = base); }
-  const P = h.poly, ins = (x, y) => ptIn(x, y, P) && ptIn(x - 3, y - 3, P) && ptIn(x + 3, y + 3, P) && ptIn(x - 3, y + 3, P) && ptIn(x + 3, y - 3, P), cand = [];
-  for (let i = 1; i < 8; i++) for (let j = 1; j < 8; j++) { const x = h.x + h.w * i / 8, y = h.y + h.h * j / 8; if (ins(x, y)) cand.push([x, y]); }
-  const out = []; for (const b of base) { if (ins(b[0], b[1])) { out.push(b); continue; } }
-  while (out.length < 4 && cand.length) { let bi = 0, bd = -1; cand.forEach((c, i) => { const d = out.length ? Math.min(...out.map(o => Math.hypot(o[0] - c[0], o[1] - c[1]))) : -Math.hypot(c[0] - h.cx, c[1] - h.cy); if (d > bd) { bd = d; bi = i; } }); if (out.length && bd < 9) break; out.push(cand.splice(bi, 1)[0]); }
-  const mid = cand.length || out.length ? [...cand, ...out].sort((a, b) => Math.hypot(a[0] - h.cx, a[1] - h.cy) - Math.hypot(b[0] - h.cx, b[1] - h.cy))[0] : [h.cx, h.cy];
-  h.bar = mid; return (h.wp = out);
-}
+// Where an invented house shows its four lit windows (on the roof, seen from above). Real buildings have them in the walls: wallWins().
+function winPts(h) { return h.wp || (h.wp = [[.25, .28], [.68, .28], [.25, .68], [.68, .68]].map(([a, b]) => [h.x + h.w * a, h.y + h.h * b])); }
 function bldZ(b) { const h = b.house != null ? houses[b.house] : null; if (h) return BZ(h); if (b.k < 1 || b.A < 150) return 5 * (ISO ? 1.5 : 1); return BZ({id:Math.round(b.cx + b.cy), k:b.k, lv:b.lv, poly:b.f, w:b.x1 - b.x0, h:b.y1 - b.y0}); }   // sheds stay low; real buildings just outside the quarter keep their real height
-// Windows of a real building (any outline): on every wall that faces the viewer, one row per floor, about one window per 12 units of wall.
+// Windows of a real building (any outline): on every wall that faces the viewer, one row per floor, the same grid on every wall.
 // Laid out once per house as fractions (u along the wall, t up the wall), so they follow the wall at any height.
+// A wall seen at a sharp angle gets wider windows further apart (they would shrink to slanted lines), an almost edge-on wall gets none.
 function wallWins(h, z) {
   if (h.ww) return h.ww;
-  const P = h.poly, n = P.length / 2; let A2 = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; A2 += P[2 * i] * P[2 * j + 1] - P[2 * j] * P[2 * i + 1]; }
+  const ww = wallGrid(h.poly, h, z); winHide(h, z, ww); return (h.ww = ww);
+}
+function wallGrid(P, h, z) {
+  const n = P.length / 2; let A2 = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; A2 += P[2 * i] * P[2 * j + 1] - P[2 * j] * P[2 * i + 1]; }
   const sg = A2 > 0 ? 1 : -1, fl = cl2(h.lv || Math.round(z / (3.4 * (ISO ? 1.5 : 1))) || 1, 1, 6), out = [];
   for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n, ax = P[2 * i], ay = P[2 * i + 1], dx = P[2 * j] - ax, dy = P[2 * j + 1] - ay, L = Math.hypot(dx, dy); if (L < 12) continue;
-    const nx = dy / L * sg, ny = -dx / L * sg, sn = proj(nx, ny);   // outward normal
-    if (sn.y < .12) continue;   // turned away from the viewer (or edge-on): hidden
-    const m = Math.floor((L - 4) / 12), pad = (L - m * 12) / 2;
-    for (let f = 0; f < fl; f++) for (let c = 0; c < m; c++) out.push({ax, ay, ux:dx / L, uy:dy / L, u:pad + c * 12 + 4, du:4, t:(f + .2) / fl, dt:.58 / fl, r:hrand(h, 40 + out.length)});
+    const j = (i + 1) % n, ax = P[2 * i], ay = P[2 * i + 1], dx = P[2 * j] - ax, dy = P[2 * j + 1] - ay, L = Math.hypot(dx, dy); if (L < 9) continue;
+    const nx = dy / L * sg, ny = -dx / L * sg, vis = Math.abs(proj(dx / L, dy / L).x);   // outward normal; how wide one unit of this wall looks on the screen
+    if (proj(nx, ny).y < .05 || vis < .3) continue;   // turned away from the viewer or almost edge-on
+    const du = cl2(3.2 / vis, 4, 7), st = Math.max(du * 2.4, L / 14), m = Math.floor((L - 3) / st), pad = (L - m * st + st - du) / 2;   // at most 14 across a long wall
+    for (let f = 0; f < fl; f++) for (let c = 0; c < m; c++) out.push({ax, ay, ux:dx / L, uy:dy / L, u:pad + c * st, du, t:(f + .24) / fl, dt:.5 / fl, r:hrand(h, 40 + out.length)});
   }
-  const ww = out.slice(0, 36); winHide(h, z, ww); return (h.ww = ww);
+  return out;
+}
+function winPath(c, w, o) { const x0 = w.ax + w.ux * w.u, y0 = w.ay + w.uy * w.u, x1 = x0 + w.ux * w.du, y1 = y0 + w.uy * w.du, a = w.t, b = w.t + w.dt;
+  c.moveTo(x0 + o.x * a, y0 + o.y * a); c.lineTo(x1 + o.x * a, y1 + o.y * a); c.lineTo(x1 + o.x * b, y1 + o.y * b); c.lineTo(x0 + o.x * b, y0 + o.y * b); c.closePath(); }
+// The dark panes are part of the map picture: drawn with their building, so the next building covers them, and they cost nothing per frame.
+function drawPanes(c, b, z) {
+  if (b.k < 1 || b.A < 150) return;   // sheds have no windows
+  const h = b.house != null ? houses[b.house] : null, ws = h ? wallWins(h, z) : b.ww || (b.ww = wallGrid(b.f, {id:Math.round(b.cx + b.cy), lv:b.lv}, z)); if (!ws.length) return;
+  const o = up(z); c.fillStyle = "rgba(16,21,34,.5)"; c.beginPath(); for (const w of ws) winPath(c, w, o); c.fill();
 }
 // A window is drawn after all the buildings, so it must not show where a building in front of it (or another wing of its own
 // building, around a courtyard) covers that wall: Borko saw windows floating on roofs in Madrid. Checked once per house.
@@ -897,14 +899,13 @@ function winHide(h, z, ws) {
       return ks.some(k => ptIn(x - UPV.x * k, y - UPV.y * k, b.f)); });
   }
 }
+// At night, over the darkness: only the windows with a light on, in two warm tones. The happier the house, the more of them.
+const WIN_COL = ["255,205,110", "255,226,165"];
 function drawWallWins(h, z, o) {
-  const ws = wallWins(h, z); if (!ws.length) return;
-  const night = h.glow > .05, lim = night ? .12 + .45 * h.sat : .35;
-  ctx.fillStyle = night ? `rgba(255,205,110,${.3 + .65 * h.glow})` : S.phase === "day" ? "rgba(150,180,210,.45)" : "rgba(40,50,80,.5)";
-  ctx.beginPath();
-  for (const w of ws) { if (w.r >= lim || w.hid) continue; const x0 = w.ax + w.ux * w.u, y0 = w.ay + w.uy * w.u, x1 = x0 + w.ux * w.du, y1 = y0 + w.uy * w.du, a = w.t, b = w.t + w.dt;
-    ctx.moveTo(x0 + o.x * a, y0 + o.y * a); ctx.lineTo(x1 + o.x * a, y1 + o.y * a); ctx.lineTo(x1 + o.x * b, y1 + o.y * b); ctx.lineTo(x0 + o.x * b, y0 + o.y * b); ctx.closePath(); }
-  ctx.fill();
+  if (h.glow <= .05) return;
+  const ws = wallWins(h, z), lim = .1 + .4 * h.sat;
+  for (let k = 0; k < 2; k++) { ctx.fillStyle = `rgba(${WIN_COL[k]},${.3 + .6 * h.glow})`; ctx.beginPath();
+    for (const w of ws) if (w.r < lim && !w.hid && (w.r * 997 | 0) % 3 < 2 === !k) winPath(ctx, w, o); ctx.fill(); }
 }
 // lit = false: the walls in the map picture (day colours); lit = true: only the windows that shine at night
 function drawFacade(c, h, o, lit) {
@@ -1652,6 +1653,7 @@ $("btnStart").onclick = () => {
 // ---------- Map choice on the start card: the invented quarter or real Borča quarters ----------
 const QCW = 66, QCH = 107;
 const partName = k => k === "iz" ? Tx("Izmišljeni grad") : (BQ.parts.find(p => p[0] === k) || [k, k])[1];
+if (MAP) { const li = document.querySelector("li[data-sat]"); if (li) li.textContent = Tx("Što su stanari zadovoljniji, to noću više prozora svetli. Zadovoljstvo raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više."); }   // real buildings have no bar on the roof: their windows show it
 if (MAP && MAP.part === "my" && $("introP")) $("introP").textContent = Tx`Nasledio si kvart u mestu ${partName("my").split(",")[0]}. Generator zuji, a lampe su skoro sve ugašene. Stanari plaćaju kad im je noću svetlo i kad im se lampe sviđaju.`;   // own town: the story starts there, not in Borča
 if (MAP && MAP.part === "my") { const sm = document.querySelector(".logo small"); if (sm) { sm.textContent = partName("my").split(",")[0]; sm.style.cssText = "max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block"; } }   // own town: its name under the logo
 const qNum = q => q.part === "iz" ? q.num : BQ.q.filter(x => x.part === q.part).indexOf(q) + 1;
@@ -4602,9 +4604,8 @@ function render() {
   for (const h of houses) {
     if (!hOn(h)) continue;
     const z = BZ(h), o = up(z), Y1 = h.y + h.h, X1 = h.x + h.w;
-    const wp = winPts(h);
     if (h.poly) drawWallWins(h, z, o);   // a real building: windows in the walls that face the viewer, floor by floor
-    else wp.forEach((p, i) => {
+    else winPts(h).forEach((p, i) => {
       if (!h.win[i] && !(h.glow > .05 && i < 1 + h.sat * 3.2)) return;   // a lit street switches on more windows: the happier the house, the more
       ctx.fillStyle = h.glow > .05 ? `rgba(255,205,110,${.25 + .7 * h.glow})` : S.phase === "day" ? "rgba(150,180,210,.5)" : "rgba(40,50,80,.5)";
       ctx.fillRect(p[0] - 2.5 + o.x, p[1] - 3 + o.y, 5, 6);
@@ -4615,8 +4616,8 @@ function render() {
       for (let i = 0; i < n; i++) { const ax = pts[2 * i], ay = pts[2 * i + 1], bx = pts[(2 * i + 2) % pts.length], by = pts[(2 * i + 3) % pts.length], L = Math.hypot(bx - ax, by - ay), m = Math.max(1, Math.round(L / 7));
         for (let j = 0; j < m; j++, k++) { const t = j / m; if ((k + tq) % 5 === 0) continue; ctx.fillStyle = XMAS_C[k % 4]; ctx.fillRect(ax + (bx - ax) * t + o.x - 1.1, ay + (by - ay) * t + o.y - 1.1, 2.2, 2.2); } }
     }
-    if (h.lit || (S.phase === "day" && h.sat > .02)) {
-      const bw = h.poly ? Math.min(h.w - 6, 26) : h.w - 6, bx = h.poly ? h.bar[0] - bw / 2 : h.x + 3, by = h.poly ? h.bar[1] + 6 : h.y + h.h - 6;   // a real building: the bar sits on its roof, not at the corner of its bounding box
+    if (!h.poly && (h.lit || (S.phase === "day" && h.sat > .02))) {   // not on real buildings: there the slanted yellow bars on the roofs looked like stray windows; the lit windows and the satisfaction map (H) show the same
+      const bw = h.w - 6, bx = h.x + 3, by = h.y + h.h - 6;
       ctx.fillStyle = "rgba(8,10,20,.75)"; ctx.fillRect(bx + o.x, by + o.y, bw, 4);
       ctx.fillStyle = h.sat > .6 ? "#7ed39a" : h.sat > .3 ? "#f1c453" : "#ff9d8f"; ctx.fillRect(bx + .5 + o.x, by + .5 + o.y, (bw - 1) * h.sat, 3);
     }
@@ -5100,7 +5101,7 @@ const HINT_LIST = [   // [key, when, sentence]; the first one whose moment has c
   ["zones", () => !MAP && S.night >= 3 && S.money >= 350, Tx("Šetalište voli toplo svetlo, a Industrija belu LED, i obe plaćaju više: kupuješ ih u Prodavnici.")],
   ["gang", () => S.phase === "night" && S.night >= GANG_N && !S.gang.gone && hoods.some(h => h.state !== "flee"), Tx("Traka „Banda“ pokazuje koliko je banda jaka u kvartu, a „Bes“ raste svaki put kad nekog oteraš. Kad snaga bande padne skoro do nule, banda se seli i dobijaš bonus."), Tx("Banda i bes")],
   ["zone", () => zones.length > 0, Tx("Gde oteraš huligana, taj deo je dve noći zatvoren za bandu. Oteraj ih tri puta na istom mestu i tuda više nikad ne prolaze."), Tx("Zatvoreno za bandu")],
-  ["sat", () => S.night >= 2 && houses.some(h => hOn(h) && h.sat >= .7), Tx("Zelena traka na kući je zadovoljstvo stanara. Raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više."), Tx("Zadovoljstvo stanara")],
+  ["sat", () => S.night >= 2 && houses.some(h => hOn(h) && h.sat >= .7), MAP ? Tx("Što su stanari zadovoljniji, to noću više prozora svetli. Zadovoljstvo raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više.") : Tx("Zelena traka na kući je zadovoljstvo stanara. Raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više."), Tx("Zadovoljstvo stanara")],
   ["spots", () => !MAP && S.phase === "night" && (S.night >= 2 || SPOTS.some(o => o.lit)), Tx("Trafika i stajalište plaćaju bonus dok su noću osvetljeni. U mraku tu najradije svraćaju lopovi."), Tx("Trafika i stajalište")],
   ["landmark", () => MAP && LMK.length > 0 && S.phase === "night", Tx("Posebna mesta sa žutim natpisom (škola, crkva, pijaca…) traže svoje svetlo. Osvetli ih onako kako piše i plaćaju bonus cele noći."), Tx("Posebna mesta")],
   ["mission", () => S.mission && !S.mission.done && !S.mission.fail, Tx("Misija noći piše u traci za poruke. Ispuni je do zore za nagradu, a ako propadne, plaćaš malu kaznu."), Tx("Misija noći")],
