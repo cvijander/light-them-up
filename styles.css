@@ -387,3 +387,4 @@ body.shop-open .tool.fx{touch-action:pan-y}   /* in the shop sheet the fixture c
 .firm.prop{border-color:#c98a1c}
 .next-q{position:absolute;left:8px;bottom:30px;z-index:4;max-width:calc(100% - 80px);min-height:44px;padding:6px 14px;border-radius:12px;border:1px solid var(--good);background:rgba(8,20,14,.88);color:#d8f5e1;font:700 14px/1.2 Barlow,sans-serif;cursor:pointer;text-align:left;box-shadow:0 0 14px rgba(126,211,154,.35)}
 @media (max-width:700px){.next-q{bottom:8px;left:6px;font-size:13px}}
+.firm .ad-off{color:var(--bad)}.firm-btns button:disabled{opacity:.6;cursor:default}
