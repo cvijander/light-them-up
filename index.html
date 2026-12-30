@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="styles.css?v=202612301700">
+<link rel="stylesheet" href="styles.css?v=202612301900">
 </head>
 <body>
 
@@ -179,45 +179,57 @@
   <div class="card" role="dialog" aria-labelledby="ovTitle">
     <div class="card-body">
       <h3 id="ovTitle" class="glogo-h" aria-label="Light Them Up"><img class="glogo" alt="Light Them Up" src="slike/logo-scena.webp"></h3>
-      <div id="qbox" hidden><div class="qparts" id="qparts"></div><div class="cparts" id="cparts" hidden></div><canvas id="qmap" aria-label="Kvartovi Centra 2"></canvas><p class="qinfo" id="qinfo"></p><div class="city" id="cityBox"><b>Tvoj grad</b><p class="qinfo">Upiši mesto ili deo grada, ili uzmi svoju lokaciju. Igra preuzme prave ulice i napravi kvartove. Treba internet.</p><div class="city-row"><input id="cityQ" type="text" placeholder="npr. Pančevo, Kotež" autocomplete="off"><button type="button" id="cityGo">Preuzmi</button></div><button class="ghost" id="cityGeo" type="button">Moja lokacija</button><p class="qinfo" id="cityMsg" aria-live="polite"></p><div class="city-recent" id="cityRecent" hidden></div><button class="ghost" id="cityShare" type="button" hidden>Podeli svoj grad</button></div><p class="qinfo">Mapa © OpenStreetMap saradnici, licenca ODbL.</p></div>
+      <p class="ov-where" id="ovWhere" hidden></p>
       <p id="introP">Nasledio si kvart u Borči. Generator zuji, a lampe su skoro sve ugašene. Stanari plaćaju kad im je noću svetlo i kad im se lampe sviđaju.</p>
-      <ul>
+      <button class="big" id="btnStart" type="button">Upali svetla</button>
+      <div class="ov-row"><button class="ghost" id="mapCity" type="button" aria-expanded="false" aria-controls="cityBox">Igraj u svom gradu</button><button class="ghost" id="btnHow" type="button" aria-expanded="false" aria-controls="howBox">Kako se igra?</button></div>
+      <div class="city" id="cityBox" hidden><b>Tvoj grad</b><p class="qinfo">Upiši mesto ili deo grada, ili uzmi svoju lokaciju. Igra preuzme prave ulice i napravi kvartove. Treba internet.</p><div class="city-row"><input id="cityQ" type="text" placeholder="npr. Pančevo, Kotež" autocomplete="off"><button type="button" id="cityGo">Preuzmi</button></div><button class="ghost" id="cityGeo" type="button">Moja lokacija</button><p class="qinfo" id="cityMsg" aria-live="polite"></p><div class="city-recent" id="cityRecent" hidden></div></div>
+      <div class="how" id="howBox" hidden>
+        <details open><summary>Kako da upalim lampe?</summary><ul>
         <li><b>Najlakše: prevuci svetiljku</b> prstom iz donje trake na mapu i pusti je bilo gde pored ulice ili u parku. Isprekidani krugovi su samo predlozi. Radar pokaže koliko svetla dobijaš.</li>
         <li><b>Ili izaberi svetiljku</b> dole, a dugmetom <b>Sijalica</b> jačinu (štedljiva, obična, jaka). Dodirni prazno mesto. Radar pokaže dokle svetli, gde se preklapa (crveno) i da li će se stanarima svideti. <b>Dodirni ponovo</b> da je postaviš.</li>
         <li><b>Dodirni razbijenu ili izgorelu lampu</b> i servis ide na popravku. Izgorela lampa traži samo novu sijalicu. Danju je sve upola jeftinije.</li>
+        </ul></details>
+        <details><summary>Šta stanari vole?</summary><ul>
         <li><b>Lice iznad lampe</b> pokazuje raspoloženje stanara. Park traži fenjer, a stari kvart klasično toplo svetlo.</li>
         <li data-sat><b>Zelena traka na kući</b> je zadovoljstvo. Raste dok kuća svake noći ima svetlo, i tad stanari plaćaju više.</li>
         <li><b>Ista boja svetla</b> u kvartu (sve toplo ili sve hladno) daje +25% prihoda.</li>
+        <li><b>Trafika, stajalište i posebna mesta</b> (škola, crkva, pijaca na pravim mapama) plaćaju bonus dok su noću osvetljeni onako kako traže.</li>
+        </ul></details>
+        <details><summary>Ko mi gasi i lomi lampe?</summary><ul>
         <li><b>Huligani dolaze od 2. noći</b> iz baze na levoj ivici, crvenim rutama. Dodirni crvene oči za +5 $, ili ih oteraj svetlom. Gde ih oteraš, tuda više ne prolaze. Kad im padne prisustvo, banda se seli.</li>
         <li><b>Reflektor</b> (dugme ispod mape, 10 $): dodirni ga, pa dodirni mesto gde huligani dolaze. Svetli do zore i odmah ih tera, bez čekanja servisa.</li>
-        <li><b>Generator</b> ima ispravnost u % (piše kod Struje). Najduže traje na 80–85% opterećenja, a na 100% se brzo troši. Servis je u Prodavnici. <b>LED čip</b> i <b>Štedljiva</b> troše najmanje struje.</li>
         <li><b>Lopovi</b> obijaju mračne stanove i kradu kola. Svetlo ih hvata, a možeš ih i dodirnuti: nagrada +20 $.</li>
         <li><b>Kad se banda iseli</b>, posle par noći dolazi nova, jača. Ponekad <b>generator štuca</b> i deo lampi se ugasi na nekoliko sekundi.</li>
+        </ul></details>
+        <details><summary>Šta utiče na struju i sijalice?</summary><ul>
+        <li><b>Generator</b> ima ispravnost u % (piše kod Struje). Najduže traje na 80–85% opterećenja, a na 100% se brzo troši. Servis je u Prodavnici. <b>LED čip</b> i <b>Štedljiva</b> troše najmanje struje.</li>
         <li><b>Vreme:</b> kiša, sneg i magla smanjuju domet svetla i brže troše sijalice, a oluja može da pogasi stare lampe.</li>
+        </ul></details>
+        <details><summary>Kako da zaradim i napredujem?</summary><ul>
         <li><b>Zadaci:</b> noću stiže <b>misija</b> (nagrada ili kazna u zoru), a <b>komšija</b> ponekad moli za svetlo do nekog sata. Od 3. noći grad nudi <b>tender</b> na nekoliko noći. Svaka 5. noć je <b>velika noć</b>.</li>
-        <li><b>Trafika, stajalište i posebna mesta</b> (škola, crkva, pijaca na pravim mapama) plaćaju bonus dok su noću osvetljeni onako kako traže.</li>
         <li><b>Reputacija</b> (zvezdice) raste posle dobrih noći i svaka zvezdica donosi nagradu. Pada od krađa i propalih misija.</li>
         <li><b>U Prodavnici</b> su jači generator, kombiji, nadogradnje, <b>majstori</b> koji sami održavaju deo kvarta i <b>kredit u banci</b> kad zafali novca.</li>
         <li><b>Cilj:</b> osvetli ceo kvart, 100%. Bonus +150 $.</li>
         <li>Igra se sama čuva na ovom uređaju.</li>
-      </ul>
+        </ul></details>
+        <button class="ghost" id="btnTut" type="button" hidden>Pokaži uputstvo ponovo</button>
+      </div>
+      <div id="qbox" hidden><div class="qparts" id="qparts"></div><div class="cparts" id="cparts" hidden></div><canvas id="qmap" aria-label="Kvartovi Centra 2"></canvas><p class="qinfo" id="qinfo"></p><button class="ghost" id="cityShare" type="button" hidden>Podeli svoj grad</button><p class="qinfo">Mapa © OpenStreetMap saradnici, licenca ODbL.</p></div>
     </div>
     <div class="card-btns">
-      <button class="big" id="btnStart" type="button">Upali svetla</button>
-      <button class="ghost" id="btnNew2" type="button" hidden>Nova igra (briše sačuvanu)</button>
-      <button class="ghost" id="btnTut" type="button" hidden>Pokaži uputstvo ponovo</button>
-      <div class="bk-row"><button class="ghost" id="btnBackup" type="button">Sačuvaj kopiju igre</button><button class="ghost" id="btnRestore" type="button">Vrati igru iz kopije</button><input type="file" id="bkFile" accept="application/json,.json" hidden></div>
       <button class="ghost" id="mapBorca" type="button">Igraj na mapi Borče</button>
-      <button class="ghost" id="mapCity" type="button">Igraj u svom gradu</button>
+      <button class="ghost" id="btnNew2" type="button" hidden>Nova igra (briše sačuvanu)</button>
+      <div class="bk-row"><button class="ghost" id="btnBackup" type="button">Sačuvaj kopiju igre</button><button class="ghost" id="btnRestore" type="button">Vrati igru iz kopije</button><input type="file" id="bkFile" accept="application/json,.json" hidden></div>
       <div class="recs" id="recs" hidden></div>
       <div class="langs" id="langs" aria-label="Jezik"></div>
     </div>
   </div>
 </div>
 
-<script src="i18n.js?v=202612301700"></script>
+<script src="i18n.js?v=202612301900"></script>
 <script src="borca-map.js?v=202611301900"></script>
 <script src="inv-maps.js?v=202611301900"></script>
-<script src="game.js?v=202612301700"></script>
+<script src="game.js?v=202612301900"></script>
 </body>
 </html>

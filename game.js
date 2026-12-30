@@ -2042,7 +2042,7 @@ $("glBody").addEventListener("click", e => {
   const b = e.target.closest(".lv-go"); if (!b) return; const k = b.dataset.go; goalsClose();
   if (k === "inv") { goMap("fake"); return; }
   if (k.startsWith("iz")) { goMap("iz:" + k.slice(2)); return; }
-  openPicker(); if (k === "my") setTimeout(() => $("mapCity").click(), 50);
+  openPicker(); if (k === "my") setTimeout(cityShow, 50);
 });
 // ---------- Medals (kept for all quarters and towns) and decorations they unlock ----------
 const XMAS_C = ["#ff4d4d", "#4dff88", "#ffd84a", "#4da6ff"];
@@ -2474,12 +2474,16 @@ cityRecent(); recShow();
 if (CITYD) { $("cityShare").hidden = false; $("cityShare").onclick = async () => {
   const url = cityLink(CITYD), txt = Tx`Igraj Light Them Up u mom gradu: ${CITYD.name}`;
   try { if (navigator.share) { await navigator.share({title:"Light Them Up", text:txt, url}); return; } } catch (e) { if (e && e.name === "AbortError") return; }
-  try { await navigator.clipboard.writeText(url); $("cityMsg").textContent = Tx("Link je kopiran. Pošalji ga drugaru."); } catch (e) { $("cityMsg").textContent = url; }
+  try { await navigator.clipboard.writeText(url); $("qinfo").textContent = Tx("Link je kopiran. Pošalji ga drugaru."); } catch (e) { $("qinfo").textContent = url; }
 }; }
 { const P = new URLSearchParams(location.search), pc = P.get("city"), plat = parseFloat(P.get("lat")), plon = parseFloat(P.get("lon"));   // a shared link: ?city=Name&lat=..&lon=..
-  if (pc) { history.replaceState(null, "", location.pathname); setTimeout(() => { $("mapCity").click(); $("cityQ").value = pc;
+  if (pc) { history.replaceState(null, "", location.pathname); setTimeout(() => { cityShow(); $("cityQ").value = pc;
     if (isFinite(plat) && isFinite(plon)) cityLoad(plat, plon, pc.slice(0, 40), ""); else $("cityGo").click(); }, 400); } }
-$("mapCity").onclick = () => { $("qbox").hidden = false; drawQ(); $("cityBox").scrollIntoView({block:"center"}); setTimeout(() => $("cityQ").focus(), 300); };
+// start card: the town search and the help are closed until asked for, so the play button stays near the top
+function ovFold(id, on) { $(id).hidden = !on; $(id === "cityBox" ? "mapCity" : "btnHow").setAttribute("aria-expanded", String(on)); }
+function cityShow() { ovFold("howBox", false); ovFold("cityBox", true); $("cityBox").scrollIntoView({block:"nearest"}); setTimeout(() => { if (!$("cityBox").hidden) $("cityQ").focus(); }, 300); }
+$("mapCity").onclick = () => { if ($("cityBox").hidden) cityShow(); else ovFold("cityBox", false); };
+$("btnHow").onclick = () => { const on = $("howBox").hidden; ovFold("cityBox", false); ovFold("howBox", on); };
 const setLangSave = l => setLang(l, () => { if (S.started) save(); });
 for (const l in LANGS) { const b = document.createElement("button"); b.type = "button"; b.textContent = LANGS[l]; b.setAttribute("aria-pressed", String(l === LANG)); b.onclick = () => { if (l !== LANG) setLangSave(l); }; $("langs").appendChild(b); }
 for (const l in LANGS) { const o = document.createElement("option"); o.value = l; o.textContent = l.toUpperCase(); o.title = LANGS[l]; if (l === LANG) o.selected = true; $("langSel").appendChild(o); }   // quick language switch in the top bar
@@ -2495,15 +2499,21 @@ $("mapBorca").onclick = () => { if (MAP) { goMap("fake"); return; } $("qbox").hi
 $("qmap").onclick = e => {
   const G = qGrid(), r = $("qmap").getBoundingClientRect(), x = (e.clientX - r.left) / r.width * G.nx * QCW + G.gx0 * QCW, y = (e.clientY - r.top) / r.height * G.ny * QCH + G.gy0 * QCH;
   const q = G.qs.find(q => x >= q.gx * QCW && x < (q.gx + 1) * QCW && y >= q.gy * QCH && y < (q.gy + 1) * QCH); if (!q) { if (isMy({part:QPART})) $("qinfo").textContent = Tx("Ovde nema dovoljno kuća ili ulica, pa nema šta da se osvetli."); return; }
-  if (MAP && q.id === MAP.id) { $("qinfo").textContent = Tx`Već si u kvartu ${qNum(q)} (${q.streets.slice(0, 2).join(", ")}). Dodirni dugme ispod.`; return; }
+  if (MAP && q.id === MAP.id) { $("qinfo").textContent = Tx`Već si u kvartu ${qNum(q)} (${q.streets.slice(0, 2).join(", ")}). Dodirni dugme na vrhu.`; return; }
   if (!qAvail(q.id, meta())) { $("qinfo").textContent = Tx`Kvart ${qNum(q)} (${q.streets.slice(0, 2).join(", ")}) je zaključan. Automatizuj kvart pored njega da ga otvoriš.`; return; }
   if (q.lite) { cityOpen(q); return; }
   goMap("borca:" + q.id);
 };
-if (MAP) $("mapBorca").textContent = Tx("Nazad na izmišljeni kvart");
+if (MAP) {
+  $("mapBorca").textContent = Tx("Nazad na izmišljeni kvart");
+  const pl = IZM ? izName(MAP) : [...new Set([isMy(MAP) ? cityName() : "", qpName(MAP.part)].filter(Boolean))].join(" · "), w = $("ovWhere");   // where the play button leads
+  w.textContent = IZM ? pl : Tx`${pl}, kvart ${qNum(MAP)}`; w.hidden = false;
+}
+if (isMy(MAP)) $("mapCity").textContent = Tx("Promeni grad");
+if (saved && saved.S) $("introP").hidden = true;   // the story is for the first evening in a quarter
 if (MAP && !IZM) { $("qbox").hidden = false; drawQ(); }
 function takeBank() { const m = meta(); if (m.bank > 0) { S.money += m.bank; msg(Tx`Doneo si ${m.bank} $ iz prethodnog kvarta.`); } m.bank = 0; metaSave(m); }
-function openPicker() { S.paused = true; setPauseLabel(); ov.hidden = false; $("btnStart").textContent = Tx("Ostani ovde"); $("btnNew2").hidden = true; $("qbox").hidden = false; drawQ(); }
+function openPicker() { S.paused = true; setPauseLabel(); ov.hidden = false; $("btnStart").textContent = Tx("Ostani ovde"); $("btnNew2").hidden = true; $("introP").hidden = true; ovFold("cityBox", false); ovFold("howBox", false); $("qbox").hidden = false; drawQ(); }
 function autoQuarter() {
   if (S.auto) { openPicker(); return; }
   if (S.goal < 1) { msg(Tx`Prvo osvetli 90% ulica ovog kvarta (sad ${Math.floor(S.cover * 100)}%).`, true); return; }
@@ -2526,7 +2536,7 @@ $("btnNew").onclick = () => {
   newArm = 0; b.textContent = Tx("Nova igra"); b.classList.remove("danger");
   clearSave(); resetGame(); setTool(null); setShop(false); try { localStorage.removeItem(TUT_KEY); } catch (e) {} begin(); setTimeout(tutStart, 500); msg(Tx("Nova igra. Srećno!"));   // a new game offers the tutorial again (it can be skipped with "Igram sam")
 };
-$("btnHelp").onclick = () => { ov.hidden = false; S.paused = true; $("btnTut").hidden = !S.started; if (S.started) $("btnStart").textContent = Tx("Nastavi"); $("btnNew2").hidden = true; };
+$("btnHelp").onclick = () => { ov.hidden = false; S.paused = true; ovFold("cityBox", false); ovFold("howBox", true); if (S.started) $("introP").hidden = true; document.querySelector("#ov .card").scrollTop = 0; $("btnTut").hidden = !S.started; if (S.started) $("btnStart").textContent = Tx("Nastavi"); $("btnNew2").hidden = true; };
 const SVG_SND_ON = '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>';
 const SVG_SND_OFF = '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M22 9l-6 6M16 9l6 6"/></svg>';
 const ICO_THIEF = '<svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="#ffd84a" stroke-width="2"><path d="M3 11c2-3 5-4 9-4s7 1 9 4c-2 3-5 4-9 4s-7-1-9-4z"/><circle cx="9" cy="11" r="1.5" fill="#ffd84a"/><circle cx="15" cy="11" r="1.5" fill="#ffd84a"/></svg>';
