@@ -4146,8 +4146,8 @@ function narLoad(d) {   // a save from before orders, or a damaged one, starts w
 
 // ---------- The company building: the service garage grows with the firm level (Narudžbine) ----------
 // It only grows upward: the lot, the bays and the gate stay as they are, so it can never reach a street or a park.
-// The main invented quarter keeps the plain garage until Borko agrees (HQ.inv).
-const HQ = {inv:false};
+// HQ.inv: also in the main invented quarter (Borko agreed on 2026-12-30).
+const HQ = {inv:true};
 const HQ_ST = [   // lv = firm level, h = height of the garage part, up = floors above it, col = walls
   {lv:1, h:14, up:0, col:"#5d6a7a"}, {lv:2, h:15, up:0, col:"#b5733a"}, {lv:3, h:15, up:1, col:"#b5733a"}, {lv:5, h:15, up:3, col:"#a8845c"},
   {lv:7, h:16, up:5, col:"#5f7f9c"}, {lv:9, h:16, up:7, col:"#4f7396"}, {lv:10, h:16, up:9, col:"#3f6790"}];
