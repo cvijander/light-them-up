@@ -526,7 +526,7 @@ function spawnPedMap() {
   const fromEdge = XS.length && Math.random() < .5, A = fromEdge ? XS[Math.random() * XS.length | 0] : null, a = A ? A.inN : nodes[Math.random() * nodes.length | 0];
   const far = nodes.filter(i => Math.hypot(MN[i].x - MN[a].x, MN[i].y - MN[a].y) > 200), b = (far.length ? far : nodes)[Math.random() * (far.length || nodes.length) | 0], p = mpath(a, b); if (!p || p.length < 2) return;
   const st = A ? {x:A.x, y:A.y} : MN[a], dog = Math.random() < .25;
-  const ped = {path:[...p.map(i => MN[i])], i:0, bx:st.x, by:st.y, ang:0, lane:Math.random() < .5 ? -21 : 21, col:PED_COLS[Math.random() * PED_COLS.length | 0], sp:rnd(16, 22), bob:Math.random() * 6, mood:0, moodT:0, happy:false, worried:false, dog};
+  const ped = {path:[...p.map(i => MN[i])], i:0, bx:st.x, by:st.y, ang:0, lane:Math.random() < .5 ? -24 : 24, col:PED_COLS[Math.random() * PED_COLS.length | 0], sp:rnd(16, 22), bob:Math.random() * 6, mood:0, moodT:0, happy:false, worried:false, dog};
   movePath(ped, 0); peds.push(ped);
 }
 function polyPath(c, f) { c.beginPath(); c.moveTo(f[0], f[1]); for (let i = 2; i < f.length; i += 2) c.lineTo(f[i], f[i + 1]); c.closePath(); }
@@ -3123,17 +3123,26 @@ function keepDistance(dt) {
   for (const c of traffic) add(c, CAR_KIND[c.type] || "car", c.x, c.y, c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI), 1, !(c.hold > 0), true);
   for (const v of vans) if (v.state !== "home" && !(v.al < .5)) { const p = vOff(v); add(v, "van", p.x, p.y, lookA(v), 2, v.state === "drive" || v.state === "return"); }
   for (const P of cops()) { const p = vOff(P); add(P, "police", p.x, p.y, lookA(P), P.cop && !P.chase ? 2 : 3, !P.at && !!P.path.length); }
+  for (const w of walkers()) M.push({o:w.o, ped:true, x:w.x, y:w.y, a:w.a, hl:w.vr, w:w.vr, pri:0, mv:false});   // people, dogs and cats: every vehicle stops for them
   for (const m of M) { if (!m.o.uid) m.o.uid = ++VUID; m.c = Math.cos(m.a); m.s = Math.sin(m.a); }
   const rel = (m, n) => { const dx = n.x - m.x, dy = n.y - m.y; return [dx * m.c + dy * m.s, -dx * m.s + dy * m.c]; };   // along, sideways (+ = right)
   const ext = (m, n) => { const cc = Math.abs(m.c * n.c + m.s * n.s), ss = Math.abs(m.c * n.s - m.s * n.c); return [n.hl * cc + n.w * ss, n.hl * ss + n.w * cc]; };   // n's half size along m and across m
   const over = (m, n) => m.pri !== n.pri ? m.pri > n.pri : m.o.uid < n.o.uid;   // who goes first when two block each other
   const byId = new Map(M.map(m => [m.o, m]));
   for (const m of M) {
-    const o = m.o; let f = 1, mutual = false, meet = 0, block = null, dodge = 0, crawl = false;
+    if (m.ped) continue;
+    const o = m.o; let f = 1, mutual = false, meet = 0, block = null, dodge = 0, crawl = false, byPed = false, fP = 1;
     o.ghostT = Math.max(0, (o.ghostT || 0) - dt);
     if (o.ov) { const n = byId.get(o.ov), r = n && rel(m, n); if (!n || r[0] < -(m.hl + n.hl + 4) || (o.ovT += dt) > 9) o.ov = null; }   // passed it (or it is gone): back to its own lane
     if (m.mv && !o.ghostT) for (const n of M) {
-      if (n === m || n.o.ghostT) continue;
+      if (n === m || n.o.ghostT && !n.ped) continue;
+      if (n.ped) {   // someone on foot (or a dog, a cat) in its way: brake and wait; one already waiting for this vehicle to pass lets it go first
+        const [al, lat] = rel(m, n), [ea, el] = ext(m, n), g = al - m.hl - ea;
+        if (n.o.waitV === o && (Math.abs(lat) >= m.w + el - 1 || n.o.yieldT > 0 && Math.abs(lat) > m.w * .4)) continue;   // waiting at the side for this vehicle to pass (or letting it go after both waited): go
+        if (al <= 0 || g > 60 || Math.abs(lat) >= m.w + el + .5) continue;
+        const k = clamp((g - 3) / 24, 0, 1); if (k < fP) fP = k; if (k < f) { f = k; o.lb = n.o; block = null; byPed = true; }
+        continue;
+      }
       const [al, lat] = rel(m, n), [ea, el] = ext(m, n), g = al - m.hl - ea, dot = m.c * n.c + m.s * n.s;
       if (dot < -.7 && lat < -(m.w + n.w) * .45 && !o.ov && !n.o.ov) { if (al > -(m.hl + ea) && g < 50 && Math.abs(lat) < m.w + n.w + 4) meet = Math.max(meet, (m.w + n.w + 1.5) / 2 - LANE_()); continue; }   // coming the other way in its own lane: pass side by side, both edging to the kerb while they meet if they are wide
       if (al <= 0 || g > (m.pri > 2 ? 90 : 60)) continue;   // coming the other way in its own lane: pass side by side, edging to the kerb if both are wide
@@ -3147,21 +3156,22 @@ function keepDistance(dt) {
       const still = !n.mv || (n.o.tf ?? 1) < .1 && (n.o.bT || 0) > 1;
       const k = clamp((g - (still ? 16 : 4)) / (m.pri > 2 ? 40 : 24), 0, 1); if (k < f) { f = k; o.lb = n.o; block = still && dot > .5 ? n : null; }
     }
-    o.tf = f;
+    o.tf = f; o.lbP = byPed ? o.lb : null;
     o.bT = f < .25 ? (o.bT || 0) + dt : Math.max(0, (o.bT || 0) - dt * 2);
     if (block && !o.ov && o.bT > .6) {   // stuck behind something standing still: overtake through the other lane, if nothing comes the other way
-      const clear = !M.some(k => { if (k === m || k === block) return false; const [al, lat] = rel(m, k); return al > -m.hl - k.hl && al < m.hl + block.hl * 2 + 140 && lat < 4 && lat > -(2 * LANE_() + m.w + k.w); });
+      const clear = !M.some(k => { if (k === m || k === block || k.ped && Math.abs(rel(m, k)[1]) > 2 * LANE_() + m.w) return false; const [al, lat] = rel(m, k); return al > -m.hl - k.hl && al < m.hl + block.hl * 2 + 140 && lat < 4 && lat > -(2 * LANE_() + m.w + k.w); });
       if (clear) { o.ov = block.o; o.ovT = 0; o.bT = 0; o.ovZ = (o.dz || 0) - (m.w + block.w + 1.5 + rel(m, block)[1]); }   // far enough left to pass it side by side
     }
     if (o.ov) o.tf = Math.max(o.tf, .35);
     if (dodge) { meet = Math.max(meet, dodge); if (crawl) o.tf = Math.min(Math.max(o.tf, .3), .5); }
-    if (o.bT > (mutual ? 2 : 6)) { o.bT = 0; o.ghostT = 1.6; o.tf = 1; o.ov = null; }   // truly stuck: squeeze past instead of standing there forever
+    o.tf = Math.min(o.tf, fP);   // never drive on into someone on foot, not even while overtaking or squeezing round
+    if (o.bT > (byPed && o.lb === o.lbP ? 14 : mutual ? 2 : 6)) { o.bT = 0; o.ghostT = 1.6; o.tf = 1; o.ov = null; }   // truly stuck: squeeze past instead of standing there forever
     o.meetT = meet > 0 ? .5 : Math.max(0, (o.meetT || 0) - dt); if (meet > 0) o.meet = meet; else if (!o.meetT) o.meet = 0;   // keep the kerb a moment after the other one has passed
     const lane2 = Math.min(o.meet || 0, dodge ? 8 : 3.5);
     if (m.car) o.dzT = o.ov ? o.ovZ : lane2;
     else {   // vans and police: their route runs along the middle line, so the lane is a sideways offset; none in the service lot
       const home = o.home ? Math.hypot(o.x - o.home.x, o.y - o.home.y) < 45 || o.state === "return" && pathLeft(o, 40) < 30 : false;
-      const park = o.state === "drive" && o.job && pathLeft(o, 50) < 45 ? 3.5 : 0;   // pulls in to the kerb before it stops at a job, so the others can get past it
+      const park = o.state === "drive" && o.job && pathLeft(o, 50) < 45 ? 2.5 : 0;   // pulls in to the kerb before it stops at a job, so the others can get past it
       const t = home ? 0 : o.ov ? o.ovZ : LANE_() + Math.max(lane2, park), z = o.dz || 0, fw = m.mv ? (o === S.patrol || o.cop ? (o.cop ? (o.chase ? COP.chase : COP.speed) : PATROL.speed) : 92 * SPEED_MULT[S.speedLv]) * o.tf * dt : 0, go = fw * (o.ov ? .8 : .35);
       o.dz = z + clamp(t - z, -go, go); o.yaw = fw > 0 ? Math.atan2(o.dz - z, fw) : 0;   // it steers over while rolling, nose first, so it doesn't float sideways like a boat
     }
@@ -3381,6 +3391,7 @@ function drawTraffic() {
 // ---------- Pedestrians: worried in the dark, happy under the lamps ----------
 const PED_COLS = ["#e07a5f", "#81b29a", "#f2cc8f", "#a5a6f6", "#9ad1d4", "#e5989b"];
 function updatePeds(dt) {
+  crowdTick(dt);
   updateStrays(dt);
   if (MAP && peds.length < 6 && Math.random() < dt * .35) spawnPedMap();
   else if (!MAP && peds.length < (promOn() ? 10 : 5) && Math.random() < dt * (promOn() ? .8 : .35)) {
@@ -3393,11 +3404,12 @@ function updatePeds(dt) {
   const night = S.phase === "night", by = boundY();
   for (const p of peds) {
     const lit = !night || litAt(p.x, p.y, LIGHT_K);
-    if (p.chat > 0) p.chat -= dt; else if (night && lit && !p.chatted && Math.random() < dt * .25) { const o = peds.find(q => q !== p && !(q.chat > 0) && Math.hypot(q.x - p.x, q.y - p.y) < 30); if (o) { p.chat = o.chat = 3.5; p.chatted = o.chatted = true; } }   // two people meet under a lamp and stop to talk
+    if (p.chat > 0) p.chat -= dt; else if (night && lit && !p.chatted && Math.random() < dt * .25) { const o = peds.find(q => q !== p && !(q.chat > 0) && !q.sitting && Math.hypot(q.x - p.x, q.y - p.y) < 30 && Math.hypot(q.x - p.x, q.y - p.y) > pedR() * 2 + 2); if (o) { p.chat = o.chat = 3.5; p.chatted = o.chatted = true; } }   // two people meet under a lamp and stop to talk
     if (p.sitting) { p.sitT -= dt; if (p.sitT <= 0 || (night && !lit)) visitLeave(p); continue; }   // sitting on a bench or at a café table; gets up after a while, or at once when the light goes out
     if (p.visit && p.path && p.done) { visitSit(p); continue; }
-    if (p.leaving && p.path && p.done) { p.path = null; p.leaving = false; p.done = false; p.ang = p.vert ? (p.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (p.dir > 0 ? 0 : Math.PI); }   // back on the sidewalk: walk on to the edge of the map
-    const sp = p.sp * (night && !lit ? 1.4 : night ? .75 : 1) * (p.chat > 0 ? 0 : 1) * dt;   // they hurry through the dark and stroll under the lamps
+    if (p.leaving && p.path && p.done) { p.path = null; p.leaving = false; p.done = false; p.kr = 0; p.ang = p.vert ? (p.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (p.dir > 0 ? 0 : Math.PI); }   // back on the sidewalk: walk on to the edge of the map
+    const sp = p.sp * (night && !lit ? 1.4 : night ? .75 : 1) * (p.chat > 0 ? 0 : 1) * (p.wf ?? 1) * dt;   // they hurry through the dark and stroll under the lamps
+    if (!p.visit && !p.leaving && sp > 0) { const z = p.kr || 0, d = clamp((p.krT ?? 3) - z, -sp * .6, sp * .6); p.kr = z + d; if (p.path) p.lane += d; else if (p.vert) p.x -= p.dir * d; else p.y += p.dir * d; }   // keep right on the sidewalk, step aside while walking
     if (p.path) movePath(p, sp); else if (p.vert) p.y += sp * p.dir; else p.x += sp * p.dir; if (sp > 0) p.bob += dt * 9 * (night && !lit ? 1.3 : 1);
     p.moodT = Math.max(0, p.moodT - dt);
     if (night && !lit && !p.worried && p.moodT <= 0) { p.worried = true; p.mood = -1; p.moodT = 2.2; }
@@ -3406,6 +3418,61 @@ function updatePeds(dt) {
   }
   peds = peds.filter(p => !p.gone);
   if (!MAP) visitTick(dt);
+}
+// ---------- Nobody walks through anybody: people, dogs on a lead and stray cats and dogs ----------
+// Everyone on foot keeps to the right of their sidewalk, so two coming at each other pass side by side (a little wider when they meet).
+// Someone slower or standing in front: slow down behind them, and after a moment step round them on the left. At a crossing the first
+// one goes, the other waits. A vehicle in the way (at a crossing): wait until it has passed; vehicles in turn stop for anyone on the road.
+// Nothing waits forever: stuck for a few seconds, one slips past. A dog on a lead is part of its owner, so they always stay together.
+const pedR = () => 3.5 * Math.max(1, 15 / (17 * pxPerU())), strayR = () => 2.6 * Math.max(1, 12 / (14 * pxPerU()));
+let WUID = 0;
+function walkers() {
+  const L = [], pr = pedR(), sr = strayR();
+  for (const p of peds) if (!p.sitting) L.push({o:p, x:p.x, y:p.y, a:p.ang || 0, r:pr, hl:pr + (p.dog ? 6 : 0), vr:pr + (p.dog ? 3.5 : 0), mv:!(p.chat > 0) && !p.done});   // vr: room vehicles leave (the dog on its lead too)
+  if (S.phase === "night") for (const a of strays) L.push({o:a, x:a.x, y:a.y, a:Math.atan2(a.ty - a.y, a.tx - a.x), r:sr, hl:sr + 1, vr:sr + 1, mv:!a.sit, stray:true});
+  return L;
+}
+function crowdTick(dt) {
+  const Wk = walkers(), V = [];
+  const addV = (o, kind, x, y, a) => { const [hl, w] = vDim(kind); V.push({o, x, y, c:Math.cos(a), s:Math.sin(a), hl, w}); };
+  for (const c of traffic) addV(c, CAR_KIND[c.type] || "car", c.x, c.y, (c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI)) + (c.yaw || 0));
+  for (const v of vans) if (v.state !== "home" && !(v.al < .5)) { const p = vOff(v); addV(v, "van", p.x, p.y, (v.ang || 0) + (v.yaw || 0)); }
+  for (const P of cops()) { const p = vOff(P); addV(P, "police", p.x, p.y, (P.ang || 0) + (P.yaw || 0)); }
+  for (const m of Wk) { m.c = Math.cos(m.a); m.s = Math.sin(m.a); if (!m.o.wid) m.o.wid = ++WUID; }
+  const rel = (m, x, y) => { const dx = x - m.x, dy = y - m.y; return [dx * m.c + dy * m.s, -dx * m.s + dy * m.c]; };
+  const byO = new Map(Wk.map(m => [m.o, m]));
+  for (const m of Wk) {
+    const o = m.o; let f = 1, still = null, head = false, waitV = null, mutual = false;
+    o.ghostT = Math.max(0, (o.ghostT || 0) - dt); o.yieldT = Math.max(0, (o.yieldT || 0) - dt);
+    if (o.pass) { const n = byO.get(o.pass); if (!n || rel(m, n.x, n.y)[0] < -(m.hl + n.hl + 2) || (o.passT += dt) > 6) o.pass = null; }
+    if (m.mv && !(o.ghostT && o.ghostV)) {
+      for (const v of V) {   // a vehicle across its way
+        const [al, lat] = rel(m, v.x, v.y), cc = Math.abs(m.c * v.c + m.s * v.s), ss = Math.abs(m.c * v.s - m.s * v.c), ea = v.hl * cc + v.w * ss, el = v.hl * ss + v.w * cc;
+        if (al > 0 && al - m.hl - ea < 7 && Math.abs(lat) < el + m.vr + 1 && !(v.o.lbP === o && (v.o.tf ?? 1) < .15 && al - m.hl - ea > 1.5)) { f = 0; waitV = v.o; }   // (a vehicle that has stopped for me: I go first)
+      }
+      if (!o.ghostT) for (const n of Wk) {
+        if (n === m || n.o.ghostT || n.o === o.pass) continue;
+        const [al, lat] = rel(m, n.x, n.y), g = al - m.hl - n.r, R = m.r + n.r;
+        if (al <= 0 || g > 14 || Math.abs(lat) >= R - .5) continue;
+        const dot = m.c * n.c + m.s * n.s;
+        if (dot < -.7 && n.mv) { head = true; f = Math.min(f, g > 1.5 ? .5 : 0); continue; }   // coming at each other: slow down and both step right
+        if (n.mv && Math.abs(dot) < .7) { const [a2, l2] = rel(n, m.x, m.y); if (a2 > 0 && a2 - n.hl - m.r < 14 && Math.abs(l2) < R - .5) { if (o.wid < n.o.wid) continue; mutual = true; } }   // crossing paths: the first one goes
+        const k = clamp((g - 1.5) / 8, 0, 1); if (k < f) f = k;
+        if (dot > .3 && (!n.mv || (n.o.wf ?? 1) < .1 && (n.o.pb || 0) > 1)) still = n;
+      }
+    }
+    o.pb = f < .2 && m.mv ? (o.pb || 0) + dt : Math.max(0, (o.pb || 0) - dt * 2);
+    if (still && !o.pass && !waitV && o.pb > .6 && !m.stray) {   // someone standing in front (two people talking, a jam): step round them on the left
+      const clear = !Wk.some(k => { if (k === m || k === still) return false; const [al, lat] = rel(m, k.x, k.y); return al > -m.r * 2 && al < 24 && lat < 0 && lat > -12; });
+      if (clear) { o.pass = still.o; o.passT = 0; o.pb = 0; }
+    }
+    if (o.pass) f = Math.max(f, .6);
+    o.krT = o.pass ? -3.5 : head ? 5 : 3;
+    const vStuck = waitV && waitV.lb === o && (waitV.tf ?? 1) < .1;   // it waits for me, I wait for it
+    if (m.stray && !waitV && f < .2 && o.pb > .8) { o.t = 0; o.pb = 0; }   // a cat that can't get past (or finds its spot taken) picks another lamp
+    if (!m.stray && o.pb > (vStuck ? 2.5 : waitV ? 30 : mutual ? 1.5 : 3.5)) { o.pb = 0; if (vStuck && !(o.yieldT > 0)) o.yieldT = 3; else { o.ghostT = 1.2; o.ghostV = !!vStuck; if (vStuck) { f = 1; waitV = null; } } }   // both waiting for each other: first the vehicle gets to go round me; only if that doesn't help do I slip past   // stuck: slip past rather than stand there forever
+    o.wf = f; o.waitV = waitV;
+  }
 }
 // ---------- Seats come alive (invented quarter): someone walks up, sits for a while, gets up and walks on, then the next one comes ----------
 const PROM_ST = [["h", 340, 1], ["h", 590, -1], ["v", 100, 1], ["v", 310, -1]];   // the promenade's four sidewalks (street, and the side toward the zone)
@@ -3427,7 +3494,7 @@ function visitTick(dt) {
     if (!lit || st.occ + st.coming >= cap || peds.length >= 14) continue;
     if (Math.random() < dt * (prom && night ? .14 : night ? .05 : .03)) {
       const E = sideEntry(st.x, st.y); if (!E) continue;
-      const p = {path:[{x:E.x, y:E.y}, {x:st.x, y:st.y + 3}], i:0, bx:E.x, by:E.y, lane:0, ang:0, visit:st, col:PED_COLS[Math.random() * PED_COLS.length | 0], sp:rnd(14, 19), bob:Math.random() * 6, mood:0, moodT:0, happy:false, worried:false, dog:Math.random() < .2};
+      const p = {path:[{x:E.x, y:E.y}, {x:st.x + (st.coming % 2 ? 5 : -5), y:st.y + 3}], i:0, bx:E.x, by:E.y, lane:0, ang:0, visit:st, col:PED_COLS[Math.random() * PED_COLS.length | 0], sp:rnd(14, 19), bob:Math.random() * 6, mood:0, moodT:0, happy:false, worried:false, dog:Math.random() < .2};
       movePath(p, 0); peds.push(p); st.coming++;
     }
   }
@@ -3479,8 +3546,9 @@ function updateStrays(dt) {
   if (strays.length < 3 && Math.random() < dt * .2) { const e = Math.random() < .5 ? 0 : W, y = 40 + Math.random() * (boundY() - 80); strays.push({x:e, y, tx:e, ty:y, t:0, dog:Math.random() < .35, col:["#2b2b2f", "#c98a4a", "#8a8a90", "#e8e2d6"][Math.random() * 4 | 0], bob:0}); }
   for (const a of strays) {
     a.t -= dt;
-    if (a.t <= 0) { const lit = slots.filter(s => isLit(s)); const s = lit[Math.random() * lit.length | 0]; if (s) { a.tx = s.x + rnd(-10, 10); a.ty = s.y + rnd(6, 14); } a.t = rnd(8, 14); }
-    const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy), st = (a.dog ? 30 : 24) * dt;
+    if (a.t <= 0) { const lit = slots.filter(s => isLit(s) && !strays.some(b => b !== a && Math.hypot(b.tx - s.x, b.ty - s.y) < 22)); const s = lit[Math.random() * lit.length | 0]; if (s) {   // a lamp no other cat or dog has taken
+ const ox = s.x - s.rx, oy = s.y - s.ry, ol = Math.hypot(ox, oy); if (ol > 1) { a.tx = s.x + ox / ol * 9 + oy / ol * rnd(-8, 8); a.ty = s.y + oy / ol * 9 - ox / ol * rnd(-8, 8); } else { a.tx = s.x + rnd(-10, 10); a.ty = s.y + rnd(6, 14); } } a.t = rnd(8, 14); }   // it sits under the lamp on the sidewalk side, never out in the lane
+    const dx = a.tx - a.x, dy = a.ty - a.y, d = Math.hypot(dx, dy), st = (a.dog ? 30 : 24) * dt * (a.wf ?? 1);
     if (d > 2) { a.x += dx / d * Math.min(d, st); a.y += dy / d * Math.min(d, st); a.f = dx >= 0 ? 1 : -1; a.bob += dt * 12; a.sit = false; } else a.sit = true;
   }
 }
@@ -5830,7 +5898,7 @@ for (const id of ["upPlot", "upPatrol", "upCop"]) $(id).addEventListener("click"
 setInterval(() => { if (S.started && !S.paused) save(); }, 4000);
 window.__game = {freeSpot, yardOk, PARKS, MSEG, XS, get MAP() { return MAP; }, spawnThief, CARS, get thieves() { return thieves; }, S, slots, houses, FIXTURES, BULBS, ROUTES, combo, computeCover, moodOf, districtTone, step, routeOpen, spawnHood, scare, tapSlot, save, readSave, load,
   view: () => ({VZ, VX, VY, VSH:VSH(), VH:VH(), W, cssW, PW:pbox().w, ISO}), proj, toWorld, cv2scr, scr2cv, setView: (z, x, y) => setView(z, x, y),
-  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, buyCop, get copCar() { return copCar; }, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg, narMake, narTick, narStart, narDone, narCalc, narF, narLv, narShow, NAR_F, NAR_B, NAR_C, narVanBuy, narAway, galaMake, galaTick, galaCheck, galaRoute, galaShow, GALA, HQ, showAt, DEPR, setPhase:p => { S.phase = p; S.dark = p === "night" ? .78 : .12; }};
+  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, get strays() { return strays; }, walkers, vDim, vOff, addVan, spawnCar, startPatrol, buyCop, get copCar() { return copCar; }, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg, narMake, narTick, narStart, narDone, narCalc, narF, narLv, narShow, NAR_F, NAR_B, NAR_C, narVanBuy, narAway, galaMake, galaTick, galaCheck, galaRoute, galaShow, GALA, HQ, showAt, DEPR, setPhase:p => { S.phase = p; S.dark = p === "night" ? .78 : .12; }};
 
 
 // ---------- Map zoom (every map): two fingers pinch and move, one finger or the mouse moves the map, mouse wheel, + − and ⤢ ----------
