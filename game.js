@@ -517,7 +517,7 @@ function spawnCarMap() {
   const A = XS[Math.random() * XS.length | 0], far = XS.filter(x => x !== A && Math.hypot(x.x - A.x, x.y - A.y) > 220), pool = far.length ? far : XS.filter(x => x !== A), B = pool[Math.random() * pool.length | 0];
   if (!B) return; const p = mpath(A.inN, B.inN); if (!p) return;
   const type = pickCarType();
-  const c = {type, col:type === "taxi" ? "#f2c230" : type === "police" ? "#eef1f6" : type === "truck" ? "#e6e2d6" : type === "bus" ? "#b8463c" : CAR_COLS[Math.random() * CAR_COLS.length | 0], sp:rnd(62, 80) * (type === "truck" || type === "bus" ? .8 : 1), honked:new Set(), lit:0, n:0,
+  const c = {type, col:carCol(type), sp:rnd(62, 80) * (CAR_SP[type] || 1), honked:new Set(), lit:0, n:0, siren:carCall(type),
     path:[{x:A.x, y:A.y}, ...p.map(i => MN[i]), {x:B.x, y:B.y}, B.out], i:0, bx:A.out.x, by:A.out.y, ang:0, lane:LANE_()};
   movePath(c, 0); traffic.push(c);
 }
@@ -3054,14 +3054,22 @@ function step(dt) {
 
 // ---------- Live traffic: cars drive the streets, use high beams in the dark, honk at hooligans ----------
 const CAR_COLS = ["#b8bec7", "#2f4a78", "#7a2e3a", "#4a4f58", "#8c8f94"];   // muted, so the lamps and the van stand out
-const CAR_TYPES = ["hatch", "hatch", "small", "small", "wagon", "wagon", "taxi", "truck", "police", "bus"];
-function pickCarType() { return S.zInd && Math.random() < .4 ? "truck" : CAR_TYPES[Math.random() * CAR_TYPES.length | 0]; }   // industry bought: more trucks (~50% vs ~17%)
+const CAR_MIX = {hatch:2, small:2, wagon:2, moto:1.6, taxi:1, police:1, bus:1, truck:1.2, tipper:.7, garbage:.7, ambulance:.8, fire:.6};   // how often each kind drives by
+const CAR_COL = {taxi:["#f2c230"], police:["#eef1f6"], bus:["#b8463c"], truck:["#2f6fd0", "#c8402f", "#2e8b57", "#e0852a"], tipper:["#f0b429", "#e07a2a"], garbage:["#f3f1ea"], ambulance:["#f6f7f9"], fire:["#d0261f"], moto:["#e0482f", "#2f8fd0", "#3aa35f", "#f0b429"]};
+const CAR_SP = {truck:.8, bus:.8, tipper:.75, garbage:.6, moto:1.1, ambulance:1.1, fire:1};
+const carCol = type => { const a = CAR_COL[type] || CAR_COLS; return a[Math.random() * a.length | 0]; };
+const carCall = type => (type === "ambulance" || type === "fire") && Math.random() < .5 ? Infinity : 0;   // half of them are on a call, with the blue lights turning
+function pickCarType() {
+  if (S.zInd && Math.random() < .4) return Math.random() < .65 ? "truck" : "tipper";   // industry bought: more trucks
+  const pool = Object.keys(CAR_MIX).filter(k => !["garbage", "ambulance", "fire", "tipper"].includes(k) || !traffic.some(c => c.type === k));   // never two fire engines at once
+  let n = Math.random() * pool.reduce((a, k) => a + CAR_MIX[k], 0); for (const k of pool) if ((n -= CAR_MIX[k]) < 0) return k; return "hatch";
+}
 function spawnCar() {
   if (traffic.length >= MAX_CARS) return;
   if (MAP) return spawnCarMap();
   const by = boundY(), vert = Math.random() < .5, dir = Math.random() < .5 ? 1 : -1;
   const type = pickCarType();
-  const c = {type, col:type === "taxi" ? "#f2c230" : type === "police" ? "#eef1f6" : type === "truck" ? "#e6e2d6" : type === "bus" ? "#b8463c" : CAR_COLS[Math.random() * CAR_COLS.length | 0], sp:rnd(62, 80) * (type === "truck" || type === "bus" ? .8 : 1), dir, vert, honked:new Set(), lit:0, n:0};
+  const c = {type, col:carCol(type), sp:rnd(62, 80) * (CAR_SP[type] || 1), dir, vert, honked:new Set(), lit:0, n:0, siren:carCall(type)};
   if (vert) { const x = VS[Math.random() * VS.length | 0]; c.x = x + (dir > 0 ? -LANE_() : LANE_()); c.y = dir > 0 ? -20 : by + 20; }
   else { const ys = hs(), y = ys[Math.random() * ys.length | 0]; c.y = y + (dir > 0 ? LANE_() : -LANE_()); c.x = dir > 0 ? -20 : W + 20; }
   traffic.push(c);
@@ -3099,7 +3107,7 @@ function updateTraffic(dt) {
 // a jam) is overtaken through the other lane once that lane is clear. Lane changes happen only while rolling, nose first.
 // Only if two are truly stuck for several seconds does one squeeze past.
 const LANE_ = () => MAP ? 6 : 6.5;
-const VSZ = {van:[14, 7], police:[10, 5], truck:[15, 6.5], bus:[21, 6.6], small:[8.4, 4.7], wagon:[11, 5.1]};
+const VSZ = {van:[14, 7], police:[10, 5], truck:[17, 6.5], tipper:[15.5, 6.5], garbage:[16, 6.5], fire:[18, 6.5], ambulance:[12.5, 5.8], moto:[5.6, 2.4], bus:[21, 6.6], small:[8.4, 4.7], wagon:[11, 5.1]};   // half length, half width: drawing and keeping distance both use these
 let VUID = 0;
 const vOff = o => { const z = o.dz || 0, a = o.ang || 0; return {x:o.x - Math.sin(a) * z, y:o.y + Math.cos(a) * z}; };   // where the van or patrol is drawn: in its lane, right of the route's middle line
 function shiftV(k) { for (const o of [...vans, ...cops()]) if (o.dz) { const a = o.ang || 0; o.x -= k * Math.sin(a) * o.dz; o.y += k * Math.cos(a) * o.dz; } }
@@ -3190,14 +3198,114 @@ const quadAt = (pts, u0, u1, v0, v1) => { const L = (A, B, t) => ({x:A.x + (B.x 
   return [L(b0, t0, v0), L(b1, t1, v0), L(b1, t1, v1), L(b0, t0, v1)]; };
 const fillQ = (q, f) => { ctx.fillStyle = f; ctx.beginPath(); ctx.moveTo(q[0].x, q[0].y); for (let k = 1; k < 4; k++) ctx.lineTo(q[k].x, q[k].y); ctx.closePath(); ctx.fill(); };
 let vNoShadow = false;   // set while a parked car is drawn a second time (its shadow is already on the road)
-// A whole vehicle. kind: car, taxi, police, truck, van. o = the object (for smooth turning), lights: "off" | "on" | "brake".
+// Trucks, fire engine, ambulance and motorbike. Each is a few boxes along the vehicle, drawn far to near; details are set by where
+// they sit on the vehicle (u: 0 = rear, 1 = front), so both sides match.
+const GLASS = "#1d2738", GLASS_HI = "#56708f", RUBBER = "#101116", CHASSIS = "#262a32";
+function bigV(v) {
+  const {o, x, y, c, s, k, Z, L, Wd, night, lights} = v, nearB = Math.sign(-s * VDN.x + c * VDN.y) || 1, side = Math.abs(-s * VDN.x + c * VDN.y), front = c * VDN.x + s * VDN.y > 0;
+  const P = (a, b, z) => ({x:x + a * c - b * s + UPV.x * z, y:y + a * s + b * c + UPV.y * z});
+  const box = (a0, a1, w, z0, z1, col, opt) => vBox(x, y, c, s, a0, a1, w, z0 * Z, z1 * Z, col, opt);
+  const boxAt = (a0, a1, b, w, z0, z1, col, opt) => vBox(x - b * s, y + b * c, c, s, a0, a1, w, z0 * Z, z1 * Z, col, opt);
+  const sd = (i, pts, u0, u1, v0, v1, f) => fillQ(i === 3 ? quadAt(pts, u0, u1, v0, v1) : quadAt(pts, 1 - u1, 1 - u0, v0, v1), f);
+  const inOrder = parts => { for (const p of front ? parts : parts.reverse()) p(); };   // parts listed from rear to front
+  const disc = (a, b, r, hub) => { const p = P(a, b, r), q = ctx; q.save(); q.transform(c * r, s * r, UPV.x * r, UPV.y * r, p.x, p.y);
+    q.fillStyle = RUBBER; q.beginPath(); q.arc(0, 0, 1, 0, 6.28); q.fill(); q.fillStyle = hub; q.beginPath(); q.arc(0, 0, .55, 0, 6.28); q.fill(); q.fillStyle = "#3a3f4a"; q.beginPath(); q.arc(0, 0, .2, 0, 6.28); q.fill(); q.restore(); };
+  const wheels = (as, r = 2.7) => { if (side > .1) for (const a of as) disc(a * L, nearB * (Wd + .1 * k), r * Z, "#aab1bd"); };
+  const shine = (f, b, fn) => { ctx.shadowColor = f; ctx.shadowBlur = b; fn(); ctx.shadowBlur = 0; };
+  const heads = (pts, v0, v1) => { const f = night ? "#fff6d0" : "#f4efdc", go = () => { fillQ(quadAt(pts, .05, .24, v0, v1), f); fillQ(quadAt(pts, .76, .95, v0, v1), f); }; night ? shine("#fff2b0", 8, go) : go(); };
+  const tails = (pts, v0, v1) => { const br = lights === "brake", f = br ? "#ff2a1f" : night ? "#d3261c" : "#a3221b", go = () => { fillQ(quadAt(pts, .05, .2, v0, v1), f); fillQ(quadAt(pts, .8, .95, v0, v1), f); }; br ? shine(f, 8, go) : go(); };
+  const blues = (a, z, w = .8) => {   // a light bar across the roof, two blue lamps blinking in turn
+    const on = sirenOn(o), ph = performance.now() / 1000 * 9.2; boxAt(a - 1.2 * k, a + 1.2 * k, 0, Wd * w, z, z + .5, "#2b303a");
+    for (const b of [-nearB, nearB]) { const q = on ? Math.max(0, Math.cos(ph + (b > 0 ? 0 : Math.PI))) : 0, f = on ? .55 + .45 * q : night ? .7 : .6, go = () => boxAt(a - 1 * k, a + 1 * k, b * Wd * w * .6, Wd * w * .36, z + .5, z + 2, "#" + [90, 155, 255].map(n => Math.round(n * f).toString(16).padStart(2, "0")).join("")); on ? shine("#5a96ff", 4 + 12 * q, go) : go(); } };
+  const amber = (a, z) => { const p = P(a, 0, z * Z), on = Math.sin(performance.now() / 160) > 0; uprightAt(ctx, p.x, p.y, () => { ctx.fillStyle = "#2b303a"; ctx.fillRect(p.x - 2.6 * k, p.y - .2 * k, 5.2 * k, 1.1 * k); const go = () => { ctx.fillStyle = on ? "#ffc35a" : "#b85f14"; ctx.beginPath(); ctx.arc(p.x, p.y, 1.9 * k, Math.PI, 0); ctx.fill(); }; on ? shine("#ff9a2a", 10, go) : go(); }); };
+  // a lorry's cab, a0 to the nose: bumper, grille and lights low down, a big windscreen leaning back, door, side window, mirrors
+  const cab = (a0, h, col, {crew = false, bumper = "#30343d"} = {}) => {
+    const mid = h * .55, a1 = L, mirror = b => boxAt(a1 - 1.5 * k, a1 - .7 * k, b * (Wd + .35 * k), .35 * k, mid + .2, h - 1.2, "#1b1e25");
+    mirror(-nearB);   // the far one first: the cab hides it
+    box(a0, a1, Wd * .97, 1.3, 2.9, bumper, {face:(i, pts) => { if (i === 0) heads(pts, .25, .9); }});
+    box(a0, a1 - .2 * k, Wd * .95, 2.9, mid, col, {face:(i, pts) => {
+      if (i === 0) { fillQ(quadAt(pts, .2, .8, .12, .72), "#20242c"); for (const q of [.28, .5]) fillQ(quadAt(pts, .24, .76, q - .03, q + .05), "#8f97a5"); }
+      else if (i !== 2) { sd(i, pts, crew ? .5 : .2, crew ? .52 : .23, 0, 1, "rgba(0,0,0,.25)"); sd(i, pts, crew ? .56 : .28, crew ? .66 : .42, .6, .74, "rgba(0,0,0,.4)"); } }});
+    box(a0, a1 - .2 * k, Wd * .95, mid, h, col, {ti:1.5 * k, tr:0, tw:.5 * k, face:(i, pts) => {
+      if (i === 0) { fillQ(quadAt(pts, .07, .93, .06, .84), GLASS); fillQ(quadAt(pts, .1, .42, .12, .78), GLASS_HI); }
+      else if (i !== 2) { if (crew) { sd(i, pts, .08, .44, .12, .82, GLASS); sd(i, pts, .54, .9, .12, .82, GLASS); } else sd(i, pts, .3, .88, .1, .82, GLASS); } }});
+    mirror(nearB);
+  };
+  const frame = (a0 = -L) => box(a0, L * .9, Wd * .8, 1.5, 3.3, CHASSIS, {face:(i, pts) => { if (i === 2) tails(pts, .2, .9); }});
+  return {P, box, boxAt, sd, inOrder, disc, wheels, shine, heads, tails, blues, amber, cab, frame, nearB, side, front};
+}
+const BIG_V = {
+  truck(v) {   // delivery lorry: a tall cab in the firm's colour with a wind deflector, a light box with a band in the same colour
+    const {k, L, Wd, col} = v, V = bigV(v); V.frame();
+    V.inOrder([() => V.box(-L, L * .36, Wd, 3.3, 13, "#efece3", {roof:"#faf8f2", face:(i, pts) => {
+        if (i === 1 || i === 3) { V.sd(i, pts, 0, 1, 0, .07, "#8d929c"); V.sd(i, pts, 0, 1, .2, .36, shadeHex(col, i)); V.sd(i, pts, 0, 1, .95, 1, "rgba(0,0,0,.16)"); }
+        else if (i === 2) { fillQ(quadAt(pts, .05, .95, .06, .94), "rgba(0,0,0,.1)"); fillQ(quadAt(pts, .49, .51, .04, .96), "rgba(0,0,0,.45)"); for (const u of [.4, .6]) fillQ(quadAt(pts, u - .015, u + .015, .1, .9), "#8d929c"); } }}),
+      () => { V.cab(L * .44, 10.2, col); V.box(L * .46, L * .8, Wd * .8, 10.2, 12.6, col, {ti:3.2 * k, tr:0, tw:.5 * k}); }]);
+    V.wheels([-.72, -.4, .7]);
+  },
+  tipper(v) {   // building-site tipper: ribbed steel body, heaped with sand
+    const {k, L, Wd, col} = v, V = bigV(v); V.frame();
+    V.inOrder([() => { V.box(-L, L * .3, Wd * .92, 3.5, 9, "#8b919c", {ti:-.7 * k, tr:-.9 * k, tw:-.55 * k, roof:"#4b505a", face:(i, pts) => {
+          if (i === 1 || i === 3) for (const u of [.06, .28, .5, .72, .92]) V.sd(i, pts, u, u + .035, 0, .92, "rgba(0,0,0,.3)"); else if (i === 2) fillQ(quadAt(pts, .08, .92, .1, .85), "rgba(0,0,0,.14)");
+          fillQ(quadAt(pts, 0, 1, .9, 1), "rgba(255,255,255,.3)"); }});
+        V.box(-L + .6 * k, L * .28, Wd * .88, 8.9, 10, "#b98d4c", {ti:1.6 * k}); V.box(-L * .8, L * .1, Wd * .58, 10, 11.4, "#cfa25c", {ti:2.6 * k}); },
+      () => { V.box(L * .36, L * .42, Wd * .9, 3.3, 10.6, "#6d737f"); V.cab(L * .44, 10.2, col); }]);
+    V.wheels([-.74, -.4, .7]); V.amber(L * .66, 10.3);
+  },
+  garbage(v) {   // dustcart: white cab, green rounded body, the loading hopper with warning stripes at the back
+    const {k, L, Wd, col} = v, V = bigV(v), G = "#3f9a52"; V.frame(-L * .7);
+    V.inOrder([() => V.box(-L, -L * .56, Wd * .96, 2.6, 10.6, "#2f7a40", {tr:3 * k, ti:0, tw:.3 * k, face:(i, pts) => {
+          if (i === 2) { fillQ(quadAt(pts, .1, .9, .3, .74), "#15191a"); for (let n = 0; n < 6; n++) fillQ(quadAt(pts, .04 + n * .155, .04 + n * .155 + .15, .2, .29), n % 2 ? "#f4f1e6" : "#d3352a"); V.tails(pts, .04, .17); } }}),
+      () => { V.box(-L * .56, L * .36, Wd, 3.3, 10.4, G, {face:(i, pts) => { if (i === 1 || i === 3) { V.sd(i, pts, 0, 1, .1, .24, "#f4f1e6"); for (const u of [.24, .5, .76]) V.sd(i, pts, u, u + .025, .3, 1, "rgba(0,0,0,.2)"); } }});
+        V.box(-L * .56, L * .36, Wd, 10.4, 12, G, {ti:.5 * k, tw:1.8 * k}); },
+      () => V.cab(L * .44, 9.8, col)]);
+    V.wheels([-.66, -.34, .7]); V.amber(L * .66, 9.9);
+  },
+  fire(v) {   // fire engine: crew cab, steel roller shutters, white band, ladder on the roof
+    const {k, Z, L, Wd, col} = v, V = bigV(v), z = 11; V.frame();
+    V.inOrder([() => { V.box(-L, L * .26, Wd, 2.6, z, col, {roof:"#9aa1ad", face:(i, pts) => {
+          if (i === 1 || i === 3) { V.sd(i, pts, 0, 1, .1, .24, "#f6f3ea"); for (const u of [.05, .37, .69]) { V.sd(i, pts, u, u + .27, .32, .9, "#b9c0ca"); for (const q of [.44, .56, .68, .8]) V.sd(i, pts, u, u + .27, q, q + .025, "rgba(0,0,0,.25)"); } }
+          else if (i === 2) { fillQ(quadAt(pts, .25, .75, .3, .88), "#b9c0ca"); for (const q of [.45, .6, .75]) fillQ(quadAt(pts, .25, .75, q, q + .025), "rgba(0,0,0,.25)"); V.tails(pts, .06, .22); } }});
+      }, () => V.cab(L * .28, 10.6, col, {crew:true, bumper:"#f1eee6"})]);
+    V.wheels([-.55, .68]); V.blues(L * .78, 10.6);
+    const q = ctx, lz = (z + 1.6) * Z, ln = (a0, b0, a1, b1) => { const m = V.P(a0, b0, lz), n = V.P(a1, b1, lz); q.moveTo(m.x, m.y); q.lineTo(n.x, n.y); };   // the ladder lies over the body and the cab's back half
+    V.boxAt(-L * .8, -L * .5, 0, Wd * .4, z, z + 1.4, "#5d6470"); q.lineCap = "round";
+    for (const [w, f] of [[2.1, "#5a606c"], [1.2, "#eef1f5"]]) { q.strokeStyle = f; q.lineWidth = w * k; q.beginPath(); for (const b of [-.34, .34]) ln(-L * .95, Wd * b, L * .58, Wd * b); for (let a = -.85; a < .55; a += .16) ln(L * a, -Wd * .34, L * a, Wd * .34); q.stroke(); }
+    q.lineCap = "butt";
+  },
+  ambulance(v) {   // high-roof van: short bonnet, leaning windscreen, red band and a blue cross (not red: the red cross is a protected emblem)
+    const {k, L, Wd, col} = v, V = bigV(v), R = "#d8302a";
+    V.box(-L, L, Wd * .96, 1.3, 2.4, "#3a3f49");
+    V.box(-L, L, Wd, 2.4, 5.8, col, {ti:.5 * k, tr:0, tw:0, face:(i, pts) => {
+      if (i === 0) { fillQ(quadAt(pts, .28, .72, .2, .6), "#20242c"); V.heads(pts, .4, .85); } else if (i === 2) { fillQ(quadAt(pts, .22, .78, .3, .62), R); V.tails(pts, .25, .8); } else V.sd(i, pts, 0, .97, .28, .68, R); }});
+    V.box(-L, L * .74, Wd, 5.8, 11.4, col, {ti:3.4 * k, tr:0, tw:.5 * k, face:(i, pts) => {
+      if (i === 0) { fillQ(quadAt(pts, .07, .93, .06, .8), GLASS); fillQ(quadAt(pts, .1, .42, .12, .74), GLASS_HI); }
+      else if (i === 2) { fillQ(quadAt(pts, .1, .47, .3, .8), GLASS); fillQ(quadAt(pts, .53, .9, .3, .8), GLASS); fillQ(quadAt(pts, .49, .51, 0, .95), "rgba(0,0,0,.35)"); }
+      else { V.sd(i, pts, .7, .93, .08, .68, GLASS); V.sd(i, pts, .3, .37, .16, .84, "#2b62c9"); V.sd(i, pts, .215, .455, .39, .61, "#2b62c9"); } }});
+    V.wheels([-.6, .62], 2.5); V.blues(L * .34, 11.4, .75);
+  },
+  moto(v) {   // courier on a scooter with a delivery box
+    const {k, Z, L, Wd, col, night, lights} = v, V = bigV(v), W1 = .8 * k, thin = V.side < .35;
+    for (const a of [-.68, .72]) if (thin) V.box(a * L - 1.6 * k, a * L + 1.6 * k, .6 * k, 0, 3.6, RUBBER); else V.disc(a * L, 0, 1.9 * Z, "#aab1bd");
+    V.box(-L * .8, L * .45, W1, 1.6, 2.8, "#2b2f38");
+    V.inOrder([
+      () => V.box(-L * .95, L * .02, W1 * 1.4, 2.8, 4.6, col, {ti:.5 * k, face:(i, pts) => { if (i === 2) { const br = lights === "brake", f = br || night ? "#ff3a2c" : "#a3221b", go = () => fillQ(quadAt(pts, .3, .7, .35, .75), f); br ? V.shine(f, 6, go) : go(); } }}),
+      () => V.box(-L * 1.02, -L * .32, Wd * .95, 4.8, 8.8, col, {face:(i, pts) => fillQ(quadAt(pts, .2, .8, .35, .7), "#f6f3ea")}),
+      () => { for (const b of [-V.nearB, V.nearB]) V.boxAt(-L * .12, L * .3, b * 1.2 * k, .6 * k, 2.4, 5, "#2d3950"); V.box(-L * .26, L * .12, 1.7 * k, 4.6, 8.8, "#3d4b66", {ti:.3 * k});
+        const h = V.P(-L * .02, 0, 10.3 * Z); ctx.save(); uprightAt(ctx, h.x, h.y, () => { ctx.fillStyle = "#f4f1e6"; ctx.beginPath(); ctx.arc(h.x, h.y, 2 * k, 0, 6.28); ctx.fill(); ctx.fillStyle = col; ctx.fillRect(h.x - .5 * k, h.y - 2 * k, k, 1.6 * k); });
+        ctx.restore(); if (V.front) { const g = V.P(L * .2, 0, 10 * Z); ctx.fillStyle = GLASS; ctx.beginPath(); ctx.arc(g.x, g.y, 1.1 * k, 0, 6.28); ctx.fill(); } },
+      () => { V.box(L * .5, L * .78, W1 * 1.5, 2.6, 6.6, col, {ti:.9 * k, tr:0, face:(i, pts) => { if (i === 0) { const go = () => fillQ(quadAt(pts, .25, .75, .55, .9), night ? "#fff6d0" : "#f4efdc"); night ? V.shine("#fff2b0", 8, go) : go(); } }}); V.box(L * .46, L * .56, Wd, 6.5, 7.2, "#1b1e25"); }]);
+  }
+};
+const shadeHex = (col, i) => shade(col, i === 1 ? .9 : .78);
+// A whole vehicle. kind: a key of VSZ, or car, taxi. o = the object (for smooth turning), lights: "off" | "on" | "brake".
 function drawVehicle(o, x, y, ang, kind, col, lights, extra) {
-  const SZ = {truck:[15, 6.5], van:S.crane ? [16, 7.6] : [14, 7], bus:[21, 6.6], small:[8.4, 4.7], wagon:[11, 5.1]}[kind] || [10, 5], L0 = SZ[0], W0 = SZ[1];
+  const SZ = kind === "van" && S.crane ? [16, 7.6] : VSZ[kind] || [10, 5], L0 = SZ[0], W0 = SZ[1];
   const G = 1.3, k = G * lotScale(o, vSize(L0 * G)), L = L0 * k, Wd = W0 * k, a = o ? smoothAng(o, ang) : ang, c = Math.cos(a), s = Math.sin(a), Z = (ISO ? 1.35 : 1) * k;
   // layer 1: soft shadow on the road + wheels
-  if (!vNoShadow) { ctx.save(); ctx.translate(x + SHV.x * 3 * Z, y + SHV.y * 3 * Z); ctx.rotate(a); ctx.fillStyle = "rgba(0,0,0,.42)"; ctx.beginPath(); ctx.roundRect(-L - 1.5, -Wd - 1.5, 2 * L + 3, 2 * Wd + 3, 4 * k); ctx.fill(); ctx.restore(); }
+  if (!vNoShadow) { ctx.save(); const sh = kind === "moto" ? 1 : 3; ctx.translate(x + SHV.x * sh * Z, y + SHV.y * sh * Z); ctx.rotate(a); ctx.fillStyle = "rgba(0,0,0,.42)"; ctx.beginPath(); ctx.roundRect(-L - 1.5, -Wd - 1.5, 2 * L + 3, 2 * Wd + 3, 4 * k); ctx.fill(); ctx.restore(); }
   ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = "#0d0e12";
-  if (Math.abs(-s * VDN.x + c * VDN.y) < .1) for (const sx of [-.6, .62]) for (const sy of [-1, 1]) { ctx.beginPath(); ctx.ellipse(L * sx, sy * (Wd - .3 * k), 2.6 * k, 1.5 * k, 0, 0, 6.28); ctx.fill(); }   // wheels on the road only when no side is in view (else the side wheels show, and these peeked out as extra wheels)
+  if (kind !== "moto" && Math.abs(-s * VDN.x + c * VDN.y) < .1) for (const sx of [-.6, .62]) for (const sy of [-1, 1]) { ctx.beginPath(); ctx.ellipse(L * sx, sy * (Wd - .3 * k), 2.6 * k, 1.5 * k, 0, 0, 6.28); ctx.fill(); }   // wheels on the road only when no side is in view (else the side wheels show, and these peeked out as extra wheels)
   ctx.restore();
   const night = lights !== "off", glass = "#1d2738", glassHi = "#5d7896";
   const wheels = (pts, us = [.2, .8]) => { for (const u of us) { const p = quadAt(pts, u, u, .12, .12)[0], r = 2.3 * Z;   // wheels on the visible sides, lying in the side wall (turn with the car, not flat circles facing the screen)
@@ -3207,12 +3315,7 @@ function drawVehicle(o, x, y, ang, kind, col, lights, extra) {
     if (i === 2) { const f = lights === "brake" ? "#ff2a1f" : night ? "#d3261c" : "#8f1f1a"; if (lights === "brake") { ctx.shadowColor = "#ff2a1f"; ctx.shadowBlur = 8; } fillQ(quadAt(pts, .06, .24, .4, .78), f); fillQ(quadAt(pts, .76, .94, .4, .78), f); ctx.shadowBlur = 0; }
     if (i === 1 || i === 3) wheels(pts);
   };
-  if (kind === "truck") {
-    const cargo = () => vBox(x, y, c, s, -L, L * .22, Wd, 1.2 * Z, 10 * Z, "#d9d4c6", {face:(i, pts, v) => { if (i === 2) lamps(i, pts, v); if (i === 1 || i === 3) { fillQ(quadAt(pts, .05, .95, .82, .9), "rgba(0,0,0,.18)"); wheels(pts, [.3]); } }});
-    const cab = () => vBox(x, y, c, s, L * .3, L, Wd * .95, 1.2 * Z, 7 * Z, "#3d6fc9", {ti:1.6 * k, tr:0, face:(i, pts) => { if (i === 0) { fillQ(quadAt(pts, .1, .9, .58, .96), glass); lamps(i, pts, 1, .1, .26); } else if (i !== 2) { fillQ(quadAt(pts, i === 1 ? .08 : .5, i === 1 ? .5 : .92, .55, .95), glass); wheels(pts, [.5]); } }});   // cab
-    if (c * VDN.x + s * VDN.y > 0) { cargo(); cab(); } else { cab(); cargo(); }   // the nearer part last
-    return;
-  }
+  if (BIG_V[kind]) { BIG_V[kind]({o, x, y, c, s, k, Z, L, Wd, col, night, lights}); return; }
   if (kind === "van") {   // a modern rounded van: the body is stacked rounded slices (round nose and corners), the details sit on the walls
     const vslab = (a0, a1, w, rr, z, fill) => { ctx.save(); ctx.translate(x + UPV.x * z, y + UPV.y * z); ctx.rotate(a); ctx.fillStyle = fill; ctx.beginPath(); ctx.roundRect(a0, -w, a1 - a0, 2 * w, Math.min(rr, w, (a1 - a0) / 2)); ctx.fill(); ctx.restore(); };
     const z0 = 1.2 * Z, z1 = 6 * Z, z2 = 10 * Z, rake = 2.6 * k, ppu = pxPerU();
@@ -3262,7 +3365,7 @@ function drawVehicle(o, x, y, ang, kind, col, lights, extra) {
       vBox(x + m * c - sb * .38 * Wd * s, y + m * s + sb * .38 * Wd * c, c, s, -1.3 * k, 1.3 * k, .36 * Wd, bz, bz + 1.5 * Z, "#" + cc.map(v => v.toString(16).padStart(2, "0")).join("")); ctx.shadowBlur = 0; }
   }
 }
-const CAR_KIND = {hatch:"car", small:"small", wagon:"wagon", bus:"bus", taxi:"taxi", police:"police", truck:"truck"};
+const CAR_KIND = {hatch:"car", small:"small", wagon:"wagon", bus:"bus", taxi:"taxi", police:"police", truck:"truck", tipper:"tipper", garbage:"garbage", fire:"fire", ambulance:"ambulance", moto:"moto"};
 const ZLBL = {};
 function zoneLabelAt(k, r, tw) {   // the zone's name goes where no lamp badge sits on it
   const key = k + "|" + Math.round(tw); if (ZLBL[key]) return ZLBL[key];
@@ -3272,7 +3375,7 @@ function zoneLabelAt(k, r, tw) {   // the zone's name goes where no lamp badge s
 }
 function drawTraffic() {
   const night = S.phase === "night";
-  for (const c of traffic) drawVehicle(c, c.x, c.y, (c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI)) + (c.yaw || 0), CAR_KIND[c.type] || "car", c.col, night ? (c.dark ? "brake" : "on") : "off");
+  for (const c of [...traffic].sort((a, b) => proj(a.x, a.y).y - proj(b.x, b.y).y)) drawVehicle(c, c.x, c.y, (c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI)) + (c.yaw || 0), CAR_KIND[c.type] || "car", c.col, night ? (c.dark ? "brake" : "on") : "off");
 }
 
 // ---------- Pedestrians: worried in the dark, happy under the lamps ----------
@@ -5338,16 +5441,17 @@ function render() {
   ctx.globalCompositeOperation = "lighter";
   const glow = (x, y, r, c, a) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${c},${.32 * a})`); g.addColorStop(.35, `rgba(${c},${.12 * a})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill(); };
   // the police lights: on a call one blue and one red beam sweep over the ground round the car, otherwise a weak steady blue
-  const beacon = (o, x, y, r) => {
+  const beacon = (o, x, y, r, c2 = "255,70,70") => {   // c2: the second beam, red for the police, blue for the ambulance and the fire engine
     if (!sirenOn(o)) { if (S.phase === "night") glow(x, y, 26, [90,140,255], .6); return; }
     const a0 = performance.now() / 1000 * 4.6, k = S.phase === "night" ? 1 : .55; glow(x, y, r * .6, [120,140,255], .5 * k);
-    for (const [c, d] of [["80,140,255", 0], ["255,70,70", Math.PI]]) { const g = ctx.createRadialGradient(x, y, 4, x, y, r); g.addColorStop(0, `rgba(${c},${.34 * k})`); g.addColorStop(.5, `rgba(${c},${.14 * k})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g;
+    for (const [c, d] of [["80,140,255", 0], [c2, Math.PI]]) { const g = ctx.createRadialGradient(x, y, 4, x, y, r); g.addColorStop(0, `rgba(${c},${.34 * k})`); g.addColorStop(.5, `rgba(${c},${.14 * k})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g;
       for (const w of [.6, .44, .28, .14]) { ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, a0 + d - w, a0 + d + w); ctx.closePath(); ctx.fill(); } } };   // two wedges on top of each other: a soft edge
   for (const s of lit) glow(s.x, s.y, lr(s), lampCol(s), s.lamp.fa);
   if (S.phase === "night") for (const r of refls) glow(r.x, r.y, REF.r, REF.col, .9);
-  for (const c of traffic) if (S.phase === "night") { const a = c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI), px = -Math.sin(a) * 4, py = Math.cos(a) * 4, d = c.dark ? 36 : 18, r = c.dark ? 44 : 16, k = c.dark ? .95 : .35;   // high beams in the dark, dipped in a lit street
+  for (const c of traffic) if (S.phase === "night") { const a = c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI), hw = c.type === "moto" ? 0 : 4, px = -Math.sin(a) * hw, py = Math.cos(a) * hw, d = c.dark ? 36 : 18, r = c.dark ? 44 : 16, k = c.dark ? .95 : .35;   // high beams in the dark, dipped in a lit street
     glow(c.x + Math.cos(a) * d + px, c.y + Math.sin(a) * d + py, r, [255,236,180], k); glow(c.x + Math.cos(a) * d - px, c.y + Math.sin(a) * d - py, r, [255,236,180], k);
     if (c.type === "police") beacon(c, c.x, c.y, 55); }
+  for (const c of traffic) if ((c.type === "ambulance" || c.type === "fire") && sirenOn(c)) beacon(c, c.x, c.y, 60, "80,140,255");
   for (const a of S.ads || []) if (a.on && houses[a.h]) { const h = houses[a.h], o = up(BZ(h) + 14), c = AD_BR[a.br % AD_BR.length][2]; glow(h.cx + o.x, h.cy + o.y, 40 + 9 * adOf(a.k).pow, [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16)), .8); }
   for (const P of cops()) beacon(P, P.x, P.y, P.cop ? 75 : PATROL.r);
   ctx.globalCompositeOperation = "source-over";
