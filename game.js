@@ -3163,7 +3163,7 @@ let vNoShadow = false;   // set while a parked car is drawn a second time (its s
 // A whole vehicle. kind: car, taxi, police, truck, van. o = the object (for smooth turning), lights: "off" | "on" | "brake".
 function drawVehicle(o, x, y, ang, kind, col, lights, extra) {
   const SZ = {truck:[15, 6.5], van:S.crane ? [16, 7.6] : [14, 7], bus:[21, 6.6], small:[8.4, 4.7], wagon:[11, 5.1]}[kind] || [10, 5], L0 = SZ[0], W0 = SZ[1];
-  const G = 1.3, k = G * Math.min(o && o.state === "home" ? 1 : 9, vSize(L0 * G)), L = L0 * k, Wd = W0 * k, a = o ? smoothAng(o, ang) : ang, c = Math.cos(a), s = Math.sin(a), Z = (ISO ? 1.35 : 1) * k;
+  const G = 1.3, k = G * lotScale(o, vSize(L0 * G)), L = L0 * k, Wd = W0 * k, a = o ? smoothAng(o, ang) : ang, c = Math.cos(a), s = Math.sin(a), Z = (ISO ? 1.35 : 1) * k;
   // layer 1: soft shadow on the road + wheels
   if (!vNoShadow) { ctx.save(); ctx.translate(x + SHV.x * 3 * Z, y + SHV.y * 3 * Z); ctx.rotate(a); ctx.fillStyle = "rgba(0,0,0,.42)"; ctx.beginPath(); ctx.roundRect(-L - 1.5, -Wd - 1.5, 2 * L + 3, 2 * Wd + 3, 4 * k); ctx.fill(); ctx.restore(); }
   ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.fillStyle = "#0d0e12";
@@ -4623,9 +4623,16 @@ function hqBehind(fn) {   // people and cars passing behind the tower are hidden
   ctx.clip("evenodd"); fn(); ctx.restore();
 }
 const HQ_CAR = ["#ffa848", "#2f9e8f", "#d9574a", "#5b7fd6"];
-function hqCars() {   // the order crews' vans stand in the free bays; one drives off for every order in progress
-  if (!hqStage()) return; const free = narSlots(narLv()) - S.nar.work.length;
-  for (let i = vans.length, n = 0; i < 4 && n < free; i++, n++) drawVehicle(null, DEPR.x + 31, DEPR.y + 35 + i * 22, vanGate({home:{y:DEPR.y + 35 + i * 22}}).x < DEPR.x + 31 ? Math.PI : 0, "van", HQ_CAR[i], "off");
+const inLot = v => v.state === "home" || Math.abs(v.x - DEPR.x - 33) < 50 && v.y > DEPR.y + 20 && v.y < DEPR.y + 124;
+const LOT_K = .86;   // parked vans are a bit smaller, so there is a gap between the bays
+function lotScale(o, k) {   // vans drawn bigger when zoomed out shrink to the parked size as they come to their bay
+  return o && o.home ? LOT_K + (k - LOT_K) * (o.state === "home" ? 0 : clamp((Math.hypot(o.x - o.home.x, o.y - o.home.y) - 10) / 70, 0, 1)) : k;
+}
+function drawLot() {   // everything standing in the lot, far bays first, so a nearer van covers the one behind it and never the other way round
+  const L = vans.filter(inLot).map(v => ({y:v.y, f:() => drawVan(v)}));
+  if (hqStage()) { const free = narSlots(narLv()) - S.nar.work.length;   // the order crews' vans stand in the free bays, from the far end, so there is room between them and the service vans; one drives off for every order in progress
+    for (let i = 3, n = 0; i >= vans.length && n < free; i--, n++) { const h = {x:DEPR.x + 31, y:DEPR.y + 35 + i * 22}, o = {state:"home", home:h, ...h}; L.push({y:h.y, f:() => drawVehicle(o, h.x, h.y, vanGate({home:h}).x < h.x ? Math.PI : 0, "van", HQ_CAR[i], "off")}); } }
+  L.sort((a, b) => a.y - b.y).forEach(o => o.f());
 }
 
 // ---------- Investor offers: "keep the quarter lit like this and I will open my business here" ----------
@@ -5324,7 +5331,7 @@ function render() {
   drawGala();
   hqBehind(() => { drawSeats(); drawPeds(); drawStrays(); drawMoths(); drawTraffic(); });
   shiftV(1);   // draw vans and the patrol where they steer aside, then put them back on their route
-  hqBehind(() => { for (const v of vans) if (v.state !== "home") drawVan(v); }); hqCars(); for (const v of vans) if (v.state === "home") drawVan(v);
+  hqBehind(() => { for (const v of vans) if (!inLot(v)) drawVan(v); }); drawLot();
   for (const P of cops()) { P.sharp = true; drawVehicle(P, P.x, P.y, P.ang + (P.yaw || 0), "police", "#eef1f6", S.phase === "night" ? "on" : "off"); }
   for (const v of vans) {
     if (v.state === "work") { const onb = (performance.now() / 250 | 0) % 2; ctx.fillStyle = onb ? "#ffb02e" : "#7a4b0a"; ctx.shadowColor = "#ffb02e"; ctx.shadowBlur = onb ? 10 : 0; ctx.beginPath(); ctx.arc(v.x, v.y, 3, 0, 6.28); ctx.fill(); ctx.shadowBlur = 0; }
