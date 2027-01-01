@@ -518,7 +518,7 @@ function spawnCarMap() {
   if (!B) return; const p = mpath(A.inN, B.inN); if (!p) return;
   const type = pickCarType();
   const c = {type, col:type === "taxi" ? "#f2c230" : type === "police" ? "#eef1f6" : type === "truck" ? "#e6e2d6" : type === "bus" ? "#b8463c" : CAR_COLS[Math.random() * CAR_COLS.length | 0], sp:rnd(62, 80) * (type === "truck" || type === "bus" ? .8 : 1), honked:new Set(), lit:0, n:0,
-    path:[{x:A.x, y:A.y}, ...p.map(i => MN[i]), {x:B.x, y:B.y}, B.out], i:0, bx:A.out.x, by:A.out.y, ang:0, lane:6};
+    path:[{x:A.x, y:A.y}, ...p.map(i => MN[i]), {x:B.x, y:B.y}, B.out], i:0, bx:A.out.x, by:A.out.y, ang:0, lane:LANE_()};
   movePath(c, 0); traffic.push(c);
 }
 function spawnPedMap() {
@@ -1295,7 +1295,7 @@ function startPatrol() {
   const xs = [520, 100], ys = hs(); const path = MAP ? patrolPathMap() : [{x:520, y:90}];
   if (!MAP) ys.forEach((y, i) => { const a = xs[i % 2], b = xs[(i + 1) % 2]; path.push({x:a, y}, {x:b, y}); });
   if (!MAP) path.push({x:DEPOT.x, y:path[path.length - 1].y}, {x:DEPOT.x, y:DEPOT.y});
-  S.patrol = {x:DEPOT.x, y:DEPOT.y, ang:-Math.PI / 2, path:[], siren:Infinity}; S.patrol.path = smoothRoute(S.patrol, path);   // curves through the corners like the vans
+  S.patrol = {x:DEPOT.x, y:DEPOT.y, ang:-Math.PI / 2, path:[], siren:Infinity, dz:LANE_()}; S.patrol.path = smoothRoute(S.patrol, path);   // curves through the corners like the vans
   tip("patrol", Tx("Patrola je krenula"), Tx("Vozilo obilazi sve ulice, tera huligane i juri lopove. Kad završi krug, kvart je miran 30 sekundi."));
   msg(Tx("Patrola obilazi kvart…"));
 }
@@ -1346,7 +1346,7 @@ function copLeg(P) {
 }
 function copTick(dt) {
   if (!S.cop) { copCar = null; return; }
-  const P = copCar || (copCar = {cop:true, x:DEPOT.x, y:DEPOT.y, ang:-Math.PI / 2, path:[], siren:0, scT:0, rest:0});
+  const P = copCar || (copCar = {cop:true, x:DEPOT.x, y:DEPOT.y, ang:-Math.PI / 2, path:[], siren:0, scT:0, rest:0, dz:LANE_()});
   P.scT = Math.max(0, P.scT - dt); P.rest = Math.max(0, P.rest - dt);
   if (P.chase) P.siren = performance.now() + 1500;
   if (!P.scT) { const h = hoods.find(h => h.state !== "flee" && !h.boss && dist(h, P) < COP.scare); if (h && scare(h)) { P.scT = 6; P.siren = performance.now() + 3000; float(h.x, h.y - 14, Tx("Policija!"), "#8fb8ff", true); } }
@@ -3062,8 +3062,8 @@ function spawnCar() {
   const by = boundY(), vert = Math.random() < .5, dir = Math.random() < .5 ? 1 : -1;
   const type = pickCarType();
   const c = {type, col:type === "taxi" ? "#f2c230" : type === "police" ? "#eef1f6" : type === "truck" ? "#e6e2d6" : type === "bus" ? "#b8463c" : CAR_COLS[Math.random() * CAR_COLS.length | 0], sp:rnd(62, 80) * (type === "truck" || type === "bus" ? .8 : 1), dir, vert, honked:new Set(), lit:0, n:0};
-  if (vert) { const x = VS[Math.random() * VS.length | 0]; c.x = x + (dir > 0 ? -5 : 5); c.y = dir > 0 ? -20 : by + 20; }
-  else { const ys = hs(), y = ys[Math.random() * ys.length | 0]; c.y = y + (dir > 0 ? 5 : -5); c.x = dir > 0 ? -20 : W + 20; }
+  if (vert) { const x = VS[Math.random() * VS.length | 0]; c.x = x + (dir > 0 ? -LANE_() : LANE_()); c.y = dir > 0 ? -20 : by + 20; }
+  else { const ys = hs(), y = ys[Math.random() * ys.length | 0]; c.y = y + (dir > 0 ? LANE_() : -LANE_()); c.x = dir > 0 ? -20 : W + 20; }
   traffic.push(c);
 }
 function updateTraffic(dt) {
@@ -3075,8 +3075,8 @@ function updateTraffic(dt) {
     const night = S.phase === "night", lit = !night || litAt(c.x, c.y, LIGHT_K);
     c.dark = night && !lit;
     const sp = c.sp * (c.dark ? .6 : 1) * dt * (c.hold > 0 ? 0 : c.tf ?? 1);
-    { const t = (c.dodgeT || 0) > 0 ? c.dodgeS * 6 : 0, o = c.dz || 0, n = o + clamp(t - o, -25 * dt, 25 * dt); c.dodgeT = Math.max(0, (c.dodgeT || 0) - dt); c.dz = n;   // pull aside (to the kerb) and back into the lane
-      if (c.path) c.lane = 6 + n; else if (c.vert) c.x -= c.dir * (n - o); else c.y += c.dir * (n - o); }
+    { const t = c.dzT || 0, o = c.dz || 0, go = sp * (c.ov ? .8 : .35), n = o + clamp(t - o, -go, go); c.dz = n; c.yaw = sp > 0 ? Math.atan2(n - o, sp) : 0;   // change lanes only while rolling forward, nose first (no sliding sideways)
+      if (c.path) c.lane = LANE_() + n; else if (c.vert) c.x -= c.dir * (n - o); else c.y += c.dir * (n - o); }
     if (c.path) movePath(c, sp); else if (c.vert) c.y += sp * c.dir; else c.x += sp * c.dir;
     if (night) { c.n++; if (lit) c.lit++; }
     if (c.type === "police" && S.phase === "night") for (const h of hoods) if (h.state !== "flee" && Math.hypot(h.x - c.x, h.y - c.y) < 60 && scare(h)) { c.siren = performance.now() + 3000; S.money += 3; S.led.bounty += 3; float(h.x, h.y - 14, Tx("Policija! +3 $"), "#7ed39a", true); }
@@ -3092,47 +3092,71 @@ function updateTraffic(dt) {
   traffic = traffic.filter(c => !c.gone);
 }
 // ---------- Keeping distance: no vehicle drives through another ----------
-// Each moving vehicle looks ahead along its heading. Another vehicle in front of it (in its lane, or crossing it) makes it brake,
-// down to a stop a little behind it. Ordinary cars make room for the service van and the patrol: they pull aside to the kerb,
-// so the van behind them or coming at them can pass. Nothing waits forever: a vehicle stuck for a few seconds squeezes past.
-const VSZ = {van:14, police:10, truck:15, bus:21, small:8.4, wagon:11};
+// Everything drives on the right, in its own lane: cars, the service and orders vans, the police. The lanes are as wide as the
+// drawn vehicles allow, so two coming at each other pass side by side; wide ones (van, bus, truck) edge a little toward the kerb
+// as they meet. Each vehicle looks ahead and brakes down to a stop behind whatever is in its lane or crossing its way, measured with
+// the real drawn size (box against box), not a fixed number. A vehicle standing in the lane (a van at work, a stopped police car,
+// a jam) is overtaken through the other lane once that lane is clear. Lane changes happen only while rolling, nose first.
+// Only if two are truly stuck for several seconds does one squeeze past.
+const LANE_ = () => MAP ? 6 : 6.5;
+const VSZ = {van:[14, 7], police:[10, 5], truck:[15, 6.5], bus:[21, 6.6], small:[8.4, 4.7], wagon:[11, 5.1]};
 let VUID = 0;
-const vOff = o => { const z = o.dz || 0, a = o.ang || 0; return {x:o.x - Math.sin(a) * z, y:o.y + Math.cos(a) * z}; };   // where the van or patrol is drawn: off the middle of the street while it passes another one
+const vOff = o => { const z = o.dz || 0, a = o.ang || 0; return {x:o.x - Math.sin(a) * z, y:o.y + Math.cos(a) * z}; };   // where the van or patrol is drawn: in its lane, right of the route's middle line
 function shiftV(k) { for (const o of [...vans, ...cops()]) if (o.dz) { const a = o.ang || 0; o.x -= k * Math.sin(a) * o.dz; o.y += k * Math.cos(a) * o.dz; } }
-function vHL(kind) { const L0 = kind === "van" && S.crane ? 16 : VSZ[kind] || 10; return L0 * 1.3 * vSize(L0 * 1.3); }   // half length as drawn
+function vDim(kind) { const s = VSZ[kind] || [10, 5], L0 = kind === "van" && S.crane ? 16 : s[0], k = 1.3 * vSize(L0 * 1.3); return [L0 * k, s[1] * k]; }   // half length, half width as drawn
+function vHL(kind) { return vDim(kind)[0]; }
+function pathLeft(o, lim) { let d = 0, p = o; for (const q of o.path || []) { if (q.rev) return 0; d += Math.hypot(q.x - p.x, q.y - p.y); if (d > lim) break; p = q; } return d; }
+function lookA(o) {   // where a van or police car is heading a little further on: in a corner it already looks into the new street
+  let p = o, d = 0; for (const q of o.path || []) { if (q.rev) break; d += Math.hypot(q.x - p.x, q.y - p.y); p = q; if (d > 22) break; }
+  const a = o.ang || 0; if (p === o || d < 6) return a; const b = Math.atan2(p.y - o.y, p.x - o.x), e = wrapA(b - a); return a + clamp(e, -1.2, 1.2);
+}
 function keepDistance(dt) {
-  const M = [];
-  for (const c of traffic) M.push({o:c, car:true, x:c.x, y:c.y, a:c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI), hl:vHL(CAR_KIND[c.type] || "car"), pri:1, mv:true});
-  for (const v of vans) if (v.state !== "home" && !(v.al < .5)) M.push({o:v, ...vOff(v), a:v.ang || 0, hl:vHL("van"), pri:2, mv:v.state === "drive" || v.state === "return"});
-  for (const P of cops()) M.push({o:P, ...vOff(P), a:P.ang || 0, hl:vHL("police"), pri:P.cop && !P.chase ? 2 : 3, mv:!P.at});
+  const M = [], add = (o, kind, x, y, a, pri, mv, car) => { const [hl, w] = vDim(kind); M.push({o, car, x, y, a, hl, w, pri, mv}); };
+  for (const c of traffic) add(c, CAR_KIND[c.type] || "car", c.x, c.y, c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI), 1, !(c.hold > 0), true);
+  for (const v of vans) if (v.state !== "home" && !(v.al < .5)) { const p = vOff(v); add(v, "van", p.x, p.y, lookA(v), 2, v.state === "drive" || v.state === "return"); }
+  for (const P of cops()) { const p = vOff(P); add(P, "police", p.x, p.y, lookA(P), P.cop && !P.chase ? 2 : 3, !P.at && !!P.path.length); }
   for (const m of M) { if (!m.o.uid) m.o.uid = ++VUID; m.c = Math.cos(m.a); m.s = Math.sin(m.a); }
   const rel = (m, n) => { const dx = n.x - m.x, dy = n.y - m.y; return [dx * m.c + dy * m.s, -dx * m.s + dy * m.c]; };   // along, sideways (+ = right)
-  const sees = (m, n) => { const [al, lat] = rel(m, n); return al > 0 && al < m.hl + n.hl + (m.pri > 2 ? 70 : 40) && Math.abs(lat) < 9 ? al - m.hl - n.hl : null; };
+  const ext = (m, n) => { const cc = Math.abs(m.c * n.c + m.s * n.s), ss = Math.abs(m.c * n.s - m.s * n.c); return [n.hl * cc + n.w * ss, n.hl * ss + n.w * cc]; };   // n's half size along m and across m
   const over = (m, n) => m.pri !== n.pri ? m.pri > n.pri : m.o.uid < n.o.uid;   // who goes first when two block each other
+  const byId = new Map(M.map(m => [m.o, m]));
   for (const m of M) {
-    const o = m.o; let f = 1, mutual = false;
+    const o = m.o; let f = 1, mutual = false, meet = 0, block = null, dodge = 0, crawl = false;
     o.ghostT = Math.max(0, (o.ghostT || 0) - dt);
+    if (o.ov) { const n = byId.get(o.ov), r = n && rel(m, n); if (!n || r[0] < -(m.hl + n.hl + 4) || (o.ovT += dt) > 9) o.ov = null; }   // passed it (or it is gone): back to its own lane
     if (m.mv && !o.ghostT) for (const n of M) {
       if (n === m || n.o.ghostT) continue;
-      const g = sees(m, n); if (g == null) continue;
-      if (m.car !== !!n.car && (m.car ? n : m).pri > 1) {   // a car and the van or the patrol: the car makes room, on the side away from it
-        const car = m.car ? m : n, big = m.car ? n : m, lat = rel(car, big)[1];
-        car.o.dodgeT = .9; car.o.dodgeS = lat > 0 ? -1 : 1;
-      }
-      const back = sees(n, m) != null && n.mv;
-      if (!m.car && !n.car) {   // van or patrol meets another one (they drive in the middle of the street): keep right to pass one coming at it, swing out to pass one standing or crawling
-        const head = m.c * n.c + m.s * n.s < -.5;
-        if (head) { o.dodgeT = .9; o.dodgeS = 7; }
-        else if (!n.mv || (o.bT || 0) > .8) { o.dodgeT = 1.2; o.dodgeS = -11; }
-      }
-      if (back) { if (over(m, n)) { if (Math.abs(m.c * n.c + m.s * n.s) < .5) continue; } else mutual = true; }   // both in each other's way: at a crossing the first one goes; nose to nose both brake (a car pulls aside) and the other one gives way first
-      f = Math.min(f, clamp((g - 2) / (m.pri > 2 ? 40 : 20), 0, 1));
+      const [al, lat] = rel(m, n), [ea, el] = ext(m, n), g = al - m.hl - ea, dot = m.c * n.c + m.s * n.s;
+      if (dot < -.7 && lat < -(m.w + n.w) * .45 && !o.ov && !n.o.ov) { if (al > -(m.hl + ea) && g < 50 && Math.abs(lat) < m.w + n.w + 4) meet = Math.max(meet, (m.w + n.w + 1.5) / 2 - LANE_()); continue; }   // coming the other way in its own lane: pass side by side, both edging to the kerb while they meet if they are wide
+      if (al <= 0 || g > (m.pri > 2 ? 90 : 60)) continue;   // coming the other way in its own lane: pass side by side, edging to the kerb if both are wide
+      if (Math.abs(lat) >= m.w + el - 1) continue;   // beside, not in the way
+      if (n.o === o.ov) continue;   // the one it is overtaking
+      const back = n.mv && (() => { const [al2, lat2] = rel(n, m), [, el2] = ext(n, m); return al2 > 0 && Math.abs(lat2) < n.w + el2 - 1; })();
+      const nose = back && dot < -.7;   // nose to nose in one lane (a van turning round, one leaving the depot): both steer right to get past each other
+      if (nose) { dodge = Math.max(dodge, Math.min(8, (m.w + n.w + 1.5 - Math.abs(lat)) / 2 + (o.meet || 0))); if (g > 6 || g < 0 && over(m, n)) { crawl = true; continue; } }
+      if (back && !nose) { if (over(m, n)) continue; mutual = true; }
+      if (g < -4 && over(m, n) && !n.mv) continue;   // already on top of one standing still (it came out of the depot, a turn went wide): drive on out of it rather than freeze there   // both in each other's way (a crossing, a turn): the first one goes, the other waits
+      const still = !n.mv || (n.o.tf ?? 1) < .1 && (n.o.bT || 0) > 1;
+      const k = clamp((g - (still ? 16 : 4)) / (m.pri > 2 ? 40 : 24), 0, 1); if (k < f) { f = k; o.lb = n.o; block = still && dot > .5 ? n : null; }
     }
     o.tf = f;
-    if (!m.car) { const t = (o.dodgeT || 0) > 0 ? o.dodgeS : 0, z = o.dz || 0; const go = 92 * SPEED_MULT[S.speedLv] * Math.max(o.tf, t ? .3 : 0) * dt * .3; if (m.mv) o.dz = z + clamp(t - z, -go, go); o.dodgeT = Math.max(0, (o.dodgeT || 0) - dt);   // eased: it steers aside, it doesn't jump; standing still it doesn't slide sideways
-      o.yaw = m.mv && go > 0 ? Math.atan2(o.dz - z, go / .3) : 0; if (t && o.tf < .3) o.tf = .3; }   // and the nose turns the way it moves over, so it doesn't float sideways like a boat
     o.bT = f < .25 ? (o.bT || 0) + dt : Math.max(0, (o.bT || 0) - dt * 2);
-    if (o.bT > (mutual ? 1.2 : 3.5)) { o.bT = 0; o.ghostT = 1.6; o.tf = 1; }   // stuck: squeeze past instead of standing there forever
+    if (block && !o.ov && o.bT > .6) {   // stuck behind something standing still: overtake through the other lane, if nothing comes the other way
+      const clear = !M.some(k => { if (k === m || k === block) return false; const [al, lat] = rel(m, k); return al > -m.hl - k.hl && al < m.hl + block.hl * 2 + 140 && lat < 4 && lat > -(2 * LANE_() + m.w + k.w); });
+      if (clear) { o.ov = block.o; o.ovT = 0; o.bT = 0; o.ovZ = (o.dz || 0) - (m.w + block.w + 1.5 + rel(m, block)[1]); }   // far enough left to pass it side by side
+    }
+    if (o.ov) o.tf = Math.max(o.tf, .35);
+    if (dodge) { meet = Math.max(meet, dodge); if (crawl) o.tf = Math.min(Math.max(o.tf, .3), .5); }
+    if (o.bT > (mutual ? 2 : 6)) { o.bT = 0; o.ghostT = 1.6; o.tf = 1; o.ov = null; }   // truly stuck: squeeze past instead of standing there forever
+    o.meetT = meet > 0 ? .5 : Math.max(0, (o.meetT || 0) - dt); if (meet > 0) o.meet = meet; else if (!o.meetT) o.meet = 0;   // keep the kerb a moment after the other one has passed
+    const lane2 = Math.min(o.meet || 0, dodge ? 8 : 3.5);
+    if (m.car) o.dzT = o.ov ? o.ovZ : lane2;
+    else {   // vans and police: their route runs along the middle line, so the lane is a sideways offset; none in the service lot
+      const home = o.home ? Math.hypot(o.x - o.home.x, o.y - o.home.y) < 45 || o.state === "return" && pathLeft(o, 40) < 30 : false;
+      const park = o.state === "drive" && o.job && pathLeft(o, 50) < 45 ? 3.5 : 0;   // pulls in to the kerb before it stops at a job, so the others can get past it
+      const t = home ? 0 : o.ov ? o.ovZ : LANE_() + Math.max(lane2, park), z = o.dz || 0, fw = m.mv ? (o === S.patrol || o.cop ? (o.cop ? (o.chase ? COP.chase : COP.speed) : PATROL.speed) : 92 * SPEED_MULT[S.speedLv]) * o.tf * dt : 0, go = fw * (o.ov ? .8 : .35);
+      o.dz = z + clamp(t - z, -go, go); o.yaw = fw > 0 ? Math.atan2(o.dz - z, fw) : 0;   // it steers over while rolling, nose first, so it doesn't float sideways like a boat
+    }
   }
 }
 // Vehicles as real little boxes: each part is a box turned along the street. Only the walls that face the viewer are drawn,
@@ -3248,7 +3272,7 @@ function zoneLabelAt(k, r, tw) {   // the zone's name goes where no lamp badge s
 }
 function drawTraffic() {
   const night = S.phase === "night";
-  for (const c of traffic) drawVehicle(c, c.x, c.y, c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI), CAR_KIND[c.type] || "car", c.col, night ? (c.dark ? "brake" : "on") : "off");
+  for (const c of traffic) drawVehicle(c, c.x, c.y, (c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI)) + (c.yaw || 0), CAR_KIND[c.type] || "car", c.col, night ? (c.dark ? "brake" : "on") : "off");
 }
 
 // ---------- Pedestrians: worried in the dark, happy under the lamps ----------
@@ -4522,7 +4546,7 @@ function galaTick(dt) {   // part of step(): stands still when the game does
     if (!g.guard && !S.gang.gone) for (let i = 0; i <= GALA.indexOf(K); i++) { const h = spawnHood(false); if (h) h.gala = 1; } }
   if (g.sent < K.buses && g.t >= 7 + g.sent * 4.5) {
     const path = [...g.pts.map(([x, y]) => ({x, y})), {x:g.c[0], y:g.c[1]}];
-    const c = {type:"bus", gala:g, col:GALA_BUS[g.sent % 5], sp:78, honked:new Set(), lit:0, n:0, path, i:0, bx:g.a[0], by:g.a[1], ang:0, lane:6}; movePath(c, 0); traffic.push(c); g.sent++;
+    const c = {type:"bus", gala:g, col:GALA_BUS[g.sent % 5], sp:78, honked:new Set(), lit:0, n:0, path, i:0, bx:g.a[0], by:g.a[1], ang:0, lane:LANE_()}; movePath(c, 0); traffic.push(c); g.sent++;
   }
   for (const c of traffic) if (c.gala === g && !c.fin) {
     const d = c.px == null ? 0 : Math.hypot(c.bx - c.px, c.by - c.py); c.px = c.bx; c.py = c.by; c.hold = Math.max(0, (c.hold || 0) - dt);
