@@ -428,3 +428,17 @@ body.gala-on .next-q{bottom:134px}
 @media (max-width:700px){.gala-btn{bottom:60px}body.gala-on .next-q{bottom:112px}}
 .gala-card small{font-size:13px;line-height:1.4} .gala-buy{height:44px;color:#ff8ad0;border-color:rgba(255,138,208,.6);font-weight:700} .gala-buy:disabled{color:var(--muted);border-color:var(--line)}
 #gala .ghost:disabled{opacity:.5}
+
+/* "Which bulb do you want?" over the map while a lamp is being placed (over the map, not under it: the map must keep its size) */
+.bulb-pick{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;z-index:4;width:min(480px,calc(100% - 140px));padding:8px;border-radius:14px;border:1px solid var(--sodium);background:rgba(12,16,30,.95);box-shadow:0 6px 22px rgba(0,0,0,.5)}
+.bulb-pick.bp-up{bottom:auto;top:10px}
+.bp-t{display:flex;flex-wrap:wrap;gap:0 10px;align-items:baseline;justify-content:space-between;padding:0 2px 6px}
+.bp-t b{font-family:var(--display);font-size:19px;line-height:1.1;color:var(--sodium)} .bp-t span{font-size:12.5px;color:var(--muted)}
+.bp-row{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.bp-row button{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;min-height:88px;padding:5px 2px;border-radius:10px;border:1px solid var(--line);background:var(--panel);text-align:center;cursor:pointer;line-height:1.1}
+.bp-row svg{width:24px;height:24px;flex:0 0 auto} .bp-row b{font-size:14px} .bp-row span{font-size:11.5px;color:var(--muted);flex:1 0 auto;max-width:100%;overflow-wrap:break-word} .bp-row em{font-style:normal;font-weight:700;font-size:14px;color:var(--warn)}
+.bp-row button[aria-pressed="true"]{border-color:var(--sodium);background:var(--panel2);box-shadow:0 0 0 1px var(--sodium)}
+body.placing .nar-btn,body.placing .next-q{visibility:hidden}
+@media (max-width:899px){.bulb-pick{left:6px;right:54px;width:auto;transform:none;bottom:8px;padding:6px} .bulb-pick.bp-up{top:6px} .bp-row{gap:4px} .bp-t b{font-size:17px} .bp-t span{font-size:11.5px} .bp-row b{font-size:13px} .bp-row span{font-size:11px}}
+@media (max-width:440px){.placebar{gap:4px} .placebar button{min-width:38px;padding:0 4px;font-size:18px} .placebar .go{font-size:18px;min-width:0} .placebar .x{font-size:14px;padding:0 6px}}   /* phone: "Otkaži" was cut off at the edge */
+@media (max-width:380px){.placebar button{min-width:34px} .placebar .go{font-size:16px} .placebar .x{font-size:12.5px;padding:0 4px;flex:0 0 auto}}

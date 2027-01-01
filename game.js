@@ -1548,6 +1548,28 @@ for (const B of Object.values(BULBS)) {
   b.onclick = () => { pickBulb(B.id); shopClose(); };
   toolsEl.appendChild(b);
 }
+// "Which bulb do you want?": asked on the map the moment a spot is picked for a new fixture. The last bulb stays chosen, so placing
+// many lamps in a row needs no extra tap; another bulb changes the light circle and the price on Place at once.
+const BULB_WHY = {ob:Tx("najjeftinija"), ja:Tx("najjače svetli"), st:Tx("troši malo struje"), led:Tx("najduže traje")};
+for (const B of Object.values(BULBS)) {
+  const b = document.createElement("button"); b.type = "button"; b.id = "bp-" + B.id; b.onclick = () => askBulb(B.id);
+  $("bulbPick").querySelector(".bp-row").appendChild(b);
+}
+function askBulb(id) {
+  const s = S.pending; if (!s) return;
+  S.bulb = id; SFX.click(); refreshTools(); save();
+  S.pending = null; preview(s, toolModel(), false);   // the radar note for the new bulb
+  updateUI();
+}
+function bulbPickUI() {
+  const el = $("bulbPick"), s = S.pending, on = !!(s && toolModel()) && !pal && !(drag && drag.moved);   // not while the lamp is being dragged: it would sit in the way
+  el.hidden = !on; document.body.classList.toggle("placing", on); if (!on) return;
+  const B = BULBS[S.bulb]; el.setAttribute("aria-label", Tx("Koju sijalicu hoćeš?"));
+  setH(el.querySelector(".bp-t"), `<b>${Tx("Koju sijalicu hoćeš?")}</b><span>${Tx`svetlo ${Math.round(B.rf * 100)}% · struja ${B.power} · traje ${B.life} s`}</span>`);
+  for (const b of Object.values(BULBS)) { const e = $("bp-" + b.id); setH(e, `${ICONS[b.id]}<b>${b.name}</b><span>${BULB_WHY[b.id]}</span><em>${b.cost} $</em>`); e.setAttribute("aria-pressed", String(b.id === S.bulb)); }
+  const q = proj(s.x, s.y), f = VZ * cssW / pbox().w, c = cv2scr((q.x - VX) * f, (q.y - VY) * f), R = stRect();
+  el.classList.toggle("bp-up", c.y > (R.top + R.bottom) / 2);   // on the other half of the map, so it never covers the spot
+}
 // drag and drop: pull a fixture from the bar onto the map
 let pal = null, palDone = false, ghost = null;
 function palSpot(p) {
@@ -1590,7 +1612,7 @@ const palEnd = e => {
   if (ghost) { ghost.remove(); ghost = null; }
   if (e.type === "pointercancel") return;
   const s = S.pending;
-  if (s && !s.job) { tapSlot(s, false); }
+  if (s && !s.job) { S.pending = null; tapSlot(s, false); updateUI(); }   // dropped: the bulb question comes up, Place puts it in
   else msg(Tx("Lampa nije postavljena. Pusti je pored ulice ili u parku."), true);
 };
 document.addEventListener("pointerup", palEnd); document.addEventListener("pointercancel", palEnd);
@@ -1619,7 +1641,7 @@ function pickBulb(id) {
   S.bulb = id;SFX.click(); if (S.tool !== "bulb") setTool("bulb");  else { refreshTools(); const B = BULBS[id]; msg(Tx`Menjaš samo sijalicu: ${B.name}. Dodirni lampu na mapi.` + " " + bulbRule(B)); }
   save();
 }
-function cycleBulb() { const ids = Object.keys(BULBS); pickBulb(ids[(ids.indexOf(S.bulb) + 1) % ids.length]); }
+function cycleBulb() { const ids = Object.keys(BULBS), id = ids[(ids.indexOf(S.bulb) + 1) % ids.length]; if (S.pending && toolModel()) askBulb(id); else pickBulb(id); }
 refreshTools();
 function setTool(id) {
   if (id && id !== S.tool && id !== "bulb") SFX.click();
@@ -2703,7 +2725,7 @@ function updateUI() {
       $("gPb").style.width = Math.min(100, pr) + "%"; $("gRb").style.width = Math.min(100, rg) + "%"; } }
   $("hMoney").textContent = Math.floor(S.money) + " $";
   $("hIncL").textContent = S.phase === "day" ? Tx("Dnevnica") : Tx("Prihod");
-  { const ps = S.pending, tm = toolModel(), t = ps && !ps.lamp && tm ? Tx("Postavi") + " · " + instCost(tm, ps) + " $" : Tx("Postavi"); if ($("btnPlace").textContent !== t) $("btnPlace").textContent = t; }   // the price, with the cable, right on the button
+  { const ps = S.pending, tm = toolModel(), t = ps && tm ? Tx("Postavi") + " · " + (ps.lamp ? tm.cost : instCost(tm, ps)) + " $" : Tx("Postavi"); if ($("btnPlace").textContent !== t) $("btnPlace").textContent = t; }   // the price, with the cable, right on the button
   { const inc = S.inc + FIRMS.reduce((a, F) => { const f = S.firm && S.firm[F.id]; return a + (f && f.n && f.m ? firmPay(F) / F.t : 0); }, 0);   // managed businesses count in the income chip
     $("hInc").textContent = (inc >= 0 ? "+" : "−") + (Math.abs(inc) >= 1000 ? fmtK(Math.round(Math.abs(inc))) : Math.abs(inc).toFixed(1)) + "/s";
     $("hInc").style.color = inc > 0 ? "var(--good)" : inc < 0 ? "var(--bad)" : ""; }
@@ -2725,7 +2747,7 @@ function updateUI() {
   document.body.classList.toggle("bignight", !!S.big && S.phase === "night");
   { const placing = !!(S.pending && toolModel()), ax = placing && !S.pending.lamp ? S.pending.axis : "";
     $("placeBar").hidden = !placing; $("actions").hidden = placing; $("btnHint").hidden = !toolModel();
-    $("mvL").hidden = $("mvR").hidden = $("mvU").hidden = $("mvD").hidden = !ax; }
+    $("mvL").hidden = $("mvR").hidden = $("mvU").hidden = $("mvD").hidden = !ax; bulbPickUI(); }
   $("btnRef").querySelector("span").textContent = refls.length ? `${refls.length}/${REF.max}` : `${REF.cost} $`;
   { const c = pboxNext(), n = (S.pbox || []).length; setUp($("upPbox"), Tx("Razvodni ormar"), S.tool === "pbox" ? Tx("Dodirni mapu gde da ga postavim") : Tx`Postaviš ga gde hoćeš: lampe oko njega imaju kratak kabl i jeftinije su. +${PBOX_CAP} struje. Imaš ${n} od ${PBOX_COST.length}`, c); }
   setUp($("upGen"), Tx("Jači generator"), Tx`Nivo ${S.genLv + 1}, kapacitet ${GEN_CAP[S.genLv]}${S.genLv < 3 ? " → " + GEN_CAP[S.genLv + 1] : ""}`, GEN_COST[S.genLv]);
@@ -6065,7 +6087,7 @@ const TUT = [   // one thing at a time; the bulb row and the reflector stay hidd
   {el:"cv", t:Tx("Dobrodošao"), s:Tx("Igra stoji dok ti pokazujem osnove. Vreme kreće kad završiš uputstvo ili ga preskočiš."), intro:true},
   {el:"tool-kl", t:Tx("Izaberi svetiljku"), s:Tx("Dodirni Klasični stub u donjoj traci. Ruka pokazuje gde."), act:true, done:() => !!FIXTURES[S.tool]},
   {el:"cv", t:Tx("Postavi lampu"), s:Tx("Dodirni mesto koje pokazuje ruka."), act:true, spot:() => { const m = toolModel(); if (!m) return null; if (!tut.spot) { const b = bestSpot(m); tut.spot = b ? {x:b.x, y:b.y} : null; } return tut.spot; }, done:() => !!S.pending || jobs.some(j => j.type === "install")},
-  {el:"cv", t:Tx("Pogledaj krug"), s:Tx("Krug pokazuje dokle će lampa svetleti. Dodirni isto mesto još jednom ili dugme Postavi."), act:true, spot:() => S.pending ? {x:S.pending.x, y:S.pending.y} : tut.spot, done:() => jobs.some(j => j.type === "install")},
+  {el:"cv", t:Tx("Pogledaj krug"), s:Tx("Krug pokazuje dokle će lampa svetleti. Izaberi sijalicu, pa dodirni dugme Postavi."), act:true, spot:() => S.pending ? {x:S.pending.x, y:S.pending.y} : tut.spot, done:() => jobs.some(j => j.type === "install")},
   {el:"cv", t:Tx("Servis radi"), s:Tx("Servisni kombi vozi do lampi i montira ih. Sačekaj da stigne."), act:true, run:true, spot:() => { const j = jobs.find(j => j.type === "install"); return j && j.slot ? {x:j.slot.x, y:j.slot.y} : null; }, done:() => tut.t > 60 || !jobs.some(j => j.type === "install")},
   {el:"cv", t:Tx("Zameni sijalicu"), s:() => Tx("Ova lampa je izgorela: sijalica se potrošila i lampa je siva. Dodirni je i servis stavlja novu sijalicu, bez novog stuba.") + " " + wearTable(), act:true,
     enter:() => { const s0 = slots.find(s => s !== tut.br && s.lamp && s.lamp.state === "ok" && !s.job && avail(s)); if (!s0) return false; if (S.tool) setTool(null); s0.lamp.life = 0; s0.lamp.state = "burnt"; tut.bu = s0; S.money = Math.max(S.money, 60); },
@@ -6105,6 +6127,7 @@ function tutPos() {
   if (!tut) return; tutHand(); const id = TUT[tut.i].el, el0 = $(id), el = el0 && (el0.closest(".chip") || el0), box = $("tut"); if (!el) return;
   const r = el.getBoundingClientRect(), bh = box.offsetHeight, bw = box.offsetWidth;
   let top = id === "cv" ? (TUT[tut.i].spot && !$("tutHand").hidden && parseFloat($("tutHand").style.top) > r.top + r.height / 2 ? r.top + 12 : r.bottom - bh - 12) : r.top - bh - 12; if (top < 8) top = r.bottom + 12;
+  if (id === "cv" && !$("bulbPick").hidden) { const b = $("bulbPick").getBoundingClientRect(); top = $("bulbPick").classList.contains("bp-up") ? Math.max(top, b.bottom + 8) : Math.min(top, b.top - bh - 8); }   // next to the bulb question, not over it
   box.style.top = Math.max(8, Math.min(innerHeight - bh - 8, top)) + "px"; box.style.left = Math.max(8, Math.min(innerWidth - bw - 8, r.left + r.width / 2 - bw / 2)) + "px";
 }
 function tutTick(dt) { if (!tut) return; const vis = ov.hidden ? "" : "hidden"; $("tut").style.visibility = vis; $("tutHand").style.visibility = vis; if (S.paused || !ov.hidden) return; const st = TUT[tut.i]; tut.t += dt; if ((st.done && st.done()) || (st.wait && tut.t > st.wait)) tutNext(); else tutPos(); }
