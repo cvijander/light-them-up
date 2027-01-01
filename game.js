@@ -119,6 +119,9 @@ const ROUTES = [
 const TURF_X = 60;   // the gang's own doorstep at the left edge: never closed
 const REF = {cost:10, r:60, max:5, col:[214,240,255]};
 const PATROL = {cost:40, r:85, speed:170, calm:30};
+// Local police (bought once, then a wage every dawn): one car that goes round the quarter day and night. It sees only what is near it,
+// so the paid patrol (the whole quarter, then a quiet spell) is still worth calling.
+const COP = {cost:220, wage:25, speed:64, chase:125, see:190, scare:55, rest:15};
 const GEN_CAP = [20, 32, 50, 80], GEN_COST = [100, 200, 360];
 const PLOT_GEN = 16, TRAFO_CAP = 24, TRAFO_COST = [300, 450, 650];
 const DISPATCH_COST = 250, LOAN_AMOUNT = 200, LOAN_BACK = 245, LOAN_RATE = 35, MAX_CARS = 4;
@@ -168,13 +171,16 @@ const stars = () => 1 + STAR_AT.filter(v => S.rep >= v).length;
 const starStr = n => "★".repeat(n) + "☆".repeat(5 - n);
 const STAR_PERK = [Tx("Osnovni nivo"), Tx("Stanari plaćaju 5% više"), Tx("Tenderi plaćaju 15% više"), Tx("LED čip 15% jeftiniji i stanari javljaju lopove"), Tx("Grad daje +60 $ svake zore i popravke su 20% jeftinije")];
 const TARIFF = 1.4;   // expensive power night: +40%
-const wageOf = () => (vans.length - 1) * 20 + S.speedLv * 10 + mgrLvSum() * MGR_WAGE;   // paid every dawn
+const wageOf = () => (S.cop ? COP.wage : 0) + (vans.length - 1) * 20 + S.speedLv * 10 + mgrLvSum() * MGR_WAGE;   // paid every dawn
 
 const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, firmUp:{}, firmHouse:{}, rival:null, rivals:{}, rivalHouse:{}, rushT:null, ads:[], nar:{offers:[], work:[], t:4, id:1, fresh:0}, gala:null, galaCd:0, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
   order:0, scared:0, broken:0, flashCd:0, spawnT:10, used:0, inc:0, cover:0, coverT:0, goal:0, banner:null,
-  night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0, adv:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, xmas:0, deco:{}, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
+  night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0, adv:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, xmas:0, deco:{}, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, cop:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
 const S = DEFAULTS();
 let thieves = [], traffic = [], peds = [];
+let copCar = null;   // the local police car while S.cop
+const cops = () => [S.patrol, copCar].filter(Boolean);
+const sirenOn = o => !!o && o.siren > performance.now();   // blue and red lights turning; else the bar only glows
 const CARS = [{x:119, y:228, v:1, col:"#8a2f2f"}, {x:291, y:625, v:1, col:"#2f5a8a"}, {x:539, y:262, v:1, col:"#c9c9c9"}, {x:200, y:109, v:0, col:"#3d7a4a"}, {x:405, y:321, v:0, col:"#b88a2f"}, {x:240, y:609, v:0, col:"#5a3d7a"}];   // parked at the kerb, half on the sidewalk, clear of the traffic lanes
 const THIEF = {work:7, steal:15, reward:20};
 // Harder nights (from night 6): a gang boss, a saboteur who sneaks to the generator, blackouts in the invented quarter too
@@ -717,7 +723,7 @@ function freeSpot(p) {   // any sidewalk spot next to a street, or inside the pa
 }
 function setSlotPos(s, x, y) { s.x = x; s.y = y; if (s.axis === "y") s.ry = y; if (s.axis === "x") s.rx = x; if (s.axis === "s" && MSEG[s.sg]) { const o = segD(x, y, MSEG[s.sg]); s.rx = o.x; s.ry = o.y; } }
 function resetGame() {
-  Object.assign(S, DEFAULTS()); slots.length = BASE_N; tmp = null; for (const s of slots) { s.lamp = null; s.job = null; setSlotPos(s, s.bx, s.by); }
+  Object.assign(S, DEFAULTS()); copCar = null; slots.length = BASE_N; tmp = null; for (const s of slots) { s.lamp = null; s.job = null; setSlotPos(s, s.bx, s.by); }
   for (const h of houses) { h.sat = .5; h.glow = 0; h.gr = 0; }
   vans = []; hoods = []; jobs = []; traffic = []; peds = []; parts = []; rocks = []; floats = []; flashes = []; refls = []; zones = []; thieves = []; for (const c of CARS) c.gone = false;
   addVan(); startLamps();
@@ -729,7 +735,7 @@ let NOSAVE = false;   // set when this town was just parked, so a reload cannot 
 function save() {
   if (!S.started || NOSAVE) return;
   try {
-    const keys = ["ads","money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","xmas","deco","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT","nar","gala","galaCd"];
+    const keys = ["ads","money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","xmas","deco","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","cop","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT","nar","gala","galaCd"];
     const d = {v:3, at:Date.now(), zones, dyn:slots.slice(BASE_N).filter(s => s !== tmp).map(s => ({x:s.bx, y:s.by, rx:s.rx, ry:s.ry, axis:s.axis, sg:s.sg, side:s.side})), S:Object.fromEntries(keys.map(k => [k, S[k]])), vans:vans.length,
       lamps:slots.filter(s => s.lamp).map(s => ({id:s.id, x:s.x, y:s.y, m:s.lamp.m.id, life:s.lamp.life, hp:s.lamp.hp, state:s.lamp.state, order:s.lamp.order, sensor:!!s.lamp.sensor, glass:!!s.lamp.glass})),
       jobs:jobs.map(j => ({id:j.slot.id, type:j.type, m:j.m.id, wb:!!j.wb})), sat:houses.map(h => Math.round(h.sat * 100)), gr:houses.map(h => h.gr || 0)};
@@ -872,8 +878,6 @@ function facade(h) {
   else if (kind === "house") { row(0, h.w, .32, .38, 10, 4); row(1, h.h, .32, .38, 11, 4); if (win.length) { const d = win.find(w => !w.s && w.u > h.w * .35) || win[0]; Object.assign(d, {t:0, dt:.56, door:true}); } }
   return (h.fz = {kind, win, awn:AWN[hrand(h, 2) * AWN.length | 0]});
 }
-// Where an invented house shows its four lit windows (on the roof, seen from above). Real buildings have them in the walls: wallWins().
-function winPts(h) { return h.wp || (h.wp = [[.25, .28], [.68, .28], [.25, .68], [.68, .68]].map(([a, b]) => [h.x + h.w * a, h.y + h.h * b])); }
 function bldZ(b) { const h = b.house != null ? houses[b.house] : null; if (h) return BZ(h); if (b.k < 1 || b.A < 150) return 5 * (ISO ? 1.5 : 1); return BZ({id:Math.round(b.cx + b.cy), k:b.k, lv:b.lv, poly:b.f, w:b.x1 - b.x0, h:b.y1 - b.y0}); }   // sheds stay low; real buildings just outside the quarter keep their real height
 // Windows of a real building (any outline): on every wall that faces the viewer, one row per floor, the same grid on every wall.
 // Laid out once per house as fractions (u along the wall, t up the wall), so they follow the wall at any height.
@@ -1290,7 +1294,7 @@ function startPatrol() {
   const xs = [520, 100], ys = hs(); const path = MAP ? patrolPathMap() : [{x:520, y:90}];
   if (!MAP) ys.forEach((y, i) => { const a = xs[i % 2], b = xs[(i + 1) % 2]; path.push({x:a, y}, {x:b, y}); });
   if (!MAP) path.push({x:DEPOT.x, y:path[path.length - 1].y}, {x:DEPOT.x, y:DEPOT.y});
-  S.patrol = {x:DEPOT.x, y:DEPOT.y, ang:-Math.PI / 2, path:[]}; S.patrol.path = smoothRoute(S.patrol, path);   // curves through the corners like the vans
+  S.patrol = {x:DEPOT.x, y:DEPOT.y, ang:-Math.PI / 2, path:[], siren:Infinity}; S.patrol.path = smoothRoute(S.patrol, path);   // curves through the corners like the vans
   tip("patrol", Tx("Patrola je krenula"), Tx("Vozilo obilazi sve ulice, tera huligane i juri lopove. Kad završi krug, kvart je miran 30 sekundi."));
   msg(Tx("Patrola obilazi kvart…"));
 }
@@ -1304,17 +1308,20 @@ function onStreet(p) {   // nearest point on a street (the invented quarter; rea
   const x = VS.reduce((b, v) => Math.abs(v - p.x) < Math.abs(b - p.x) ? v : b), y = hs().reduce((b, v) => Math.abs(v - p.y) < Math.abs(b - p.y) ? v : b);
   return Math.abs(x - p.x) < Math.abs(y - p.y) ? {x, y:clamp(p.y, Math.min(...hs()), Math.max(...hs()))} : {x:clamp(p.x, VS[0], VS[VS.length - 1]), y};
 }
+const streetAt = p => MAP ? mproj(p) || p : onStreet(p);   // where a car can get closest to p without leaving the street
 function patrolTick(P, dt) {
-  // the hunt
-  if (P.chase && (P.chase.gone || !thieves.includes(P.chase))) { P.chase = null; if (P.round) { P.path = smoothRoute(P, [...streetRoute(P, P.round[0]), ...P.round.slice(1)]); P.round = null; } }
-  if (!P.chase && S.phase === "night") { const t = thieves.filter(t => !t.gone).sort((a, b) => dist(a, P) - dist(b, P))[0]; if (t) { P.chase = t; P.round = P.path.length ? P.path : [{x:DEPOT.x, y:DEPOT.y}]; P.reT = 0; } }
+  // the hunt. The local police car notices only a thief near it (the saboteur is left to the player, the guard and the patrol)
+  if (P.chase && (P.chase.gone || !thieves.includes(P.chase))) chaseEnd(P);
+  if (!P.chase && S.phase === "night" && !(P.rest > 0)) { const t = thieves.filter(t => !t.gone && P.skip !== t && !(P.cop && (t.sab || dist(t, P) > COP.see))).sort((a, b) => dist(a, P) - dist(b, P))[0];
+    if (t) { P.chase = t; P.chT = 14; P.round = P.path.length ? P.path : [{x:DEPOT.x, y:DEPOT.y}]; P.reT = 0; } }
   if (P.chase) {
-    const t = P.chase;
-    if (dist(t, P) < PATROL_CATCH) { flashes.push({x:t.x, y:t.y, t:0}); catchThief(t, "patrol"); return; }
-    P.reT -= dt; if (P.reT <= 0) { P.reT = .8; const r = streetRoute(P, onStreet(t)); if (MAP || dist(onStreet(t), t) > 2) r.push({x:t.x, y:t.y}); P.path = smoothRoute(P, r); }   // he keeps moving: look again every moment
+    const t = P.chase, d = dist(t, P);
+    if (d < PATROL_CATCH || P.at && d < 95) { flashes.push({x:t.x, y:t.y, t:0}); catchThief(t, P.cop ? "cop" : "patrol"); P.at = false; P.rest = P.cop ? COP.rest : 0; return; }   // the car stays on the street: from there an officer runs the last steps
+    P.chT -= dt; if (P.chT <= 0) { P.skip = t; chaseEnd(P); }   // can't get to him: back to the round
+    else { P.reT -= dt; if (P.reT <= 0) { P.reT = .8; const q = streetAt(t); P.at = dist(q, P) < 8; P.path = P.at ? [] : smoothRoute(P, streetRoute(P, {x:q.x, y:q.y})); } }   // he keeps moving: look again every moment
   }
   // the driving: along its smoothed route, the nose always the way it goes (a sharp turn: it turns first, almost on the spot)
-  let st = PATROL.speed * dt * (P.tf ?? 1) * (P.path.length && P.path[0].sl ? P.path[0].sl * .8 : 1);
+  let st = (P.cop ? P.chase ? COP.chase : COP.speed : PATROL.speed) * dt * (P.tf ?? 1) * (P.path.length && P.path[0].sl ? P.path[0].sl * .8 : 1);
   if (P.path.length) { const q = P.path[0], dd = wrapA(Math.atan2(q.y - P.y, q.x - P.x) - P.ang); if (Math.hypot(q.x - P.x, q.y - P.y) > 2 && Math.abs(dd) > 1.2) { P.ang = wrapA(P.ang + Math.sign(dd) * Math.min(Math.abs(dd), PATROL_TURN * dt)); st = 0; } }
   while (st > 0 && P.path.length) {
     const q = P.path[0], dx = q.x - P.x, dy = q.y - P.y, d = Math.hypot(dx, dy);
@@ -1322,6 +1329,33 @@ function patrolTick(P, dt) {
     if (d <= st) { P.x = q.x; P.y = q.y; P.path.shift(); st -= d; } else { P.x += dx / d * st; P.y += dy / d * st; st = 0; }
   }
   if (P.chase && !P.path.length) P.reT = 0;
+}
+function chaseEnd(P) {
+  P.chase = null; P.at = false;
+  if (P.cop) P.path = []; else if (P.round) P.path = smoothRoute(P, [...streetRoute(P, P.round[0]), ...P.round.slice(1)]);
+  P.round = null;
+}
+// The local police: always on the way to some corner of the quarter; of a few corners it takes one that lies ahead, so it rarely turns back.
+function copLeg(P) {
+  const all = MAP ? MN.filter((p, i) => MOK[i] && p.x > 20 && p.x < W - 20 && p.y > 20 && p.y < H - 20) : VS.flatMap(x => hs().map(y => ({x, y})));
+  const far = all.filter(p => dist(p, P) > 160), pool = far.length ? far : all; let best = [], bd = 9;
+  for (let k = 0; k < 5 && pool.length; k++) { const q = pool[Math.random() * pool.length | 0], r = streetRoute(P, {x:q.x, y:q.y}), f = r.find(p => dist(p, P) > 12); if (!f) continue;
+    const d = Math.abs(wrapA(Math.atan2(f.y - P.y, f.x - P.x) - P.ang)); if (d < bd) { bd = d; best = r; } }
+  return best.length ? smoothRoute(P, best) : [];
+}
+function copTick(dt) {
+  if (!S.cop) { copCar = null; return; }
+  const P = copCar || (copCar = {cop:true, x:DEPOT.x, y:DEPOT.y, ang:-Math.PI / 2, path:[], siren:0, scT:0, rest:0});
+  P.scT = Math.max(0, P.scT - dt); P.rest = Math.max(0, P.rest - dt);
+  if (P.chase) P.siren = performance.now() + 1500;
+  if (!P.scT) { const h = hoods.find(h => h.state !== "flee" && !h.boss && dist(h, P) < COP.scare); if (h && scare(h)) { P.scT = 6; P.siren = performance.now() + 3000; float(h.x, h.y - 14, Tx("Policija!"), "#8fb8ff", true); } }
+  if (!P.path.length && !P.chase) P.path = copLeg(P);
+  patrolTick(P, dt);
+}
+function buyCop() {
+  if (S.cop || S.money < COP.cost) return;
+  S.money -= COP.cost; S.led.buy += COP.cost; S.cop = true; SFX.buy();
+  banner(Tx("Lokalna policija je stigla"), Tx("Kola stalno obilaze kvart. Kad naiđu na huligana ili lopova, uključe rotaciju.")); save();
 }
 function pboxNext() { const n = (S.pbox || []).length; return n < PBOX_COST.length ? PBOX_COST[n] : null; }
 function placePbox(p) {
@@ -1622,6 +1656,7 @@ $("upGenFix").onclick = () => { const c = genFixCost(); if (c != null && S.money
 $("upVan").onclick = () => { const c = VAN_COST[vans.length - 1]; if (c && S.money >= c) { S.money -= c; S.led.buy += c; addVan(); msg(Tx`Novo servisno vozilo. Sada ih imaš ${vans.length}.`); save(); } };
 $("upSpeed").onclick = () => { const c = SPEED_COST[S.speedLv]; if (c && S.money >= c) { S.money -= c; S.led.buy += c; S.speedLv++; msg(Tx("Majstori su brži i bolje opremljeni.")); save(); } };
 $("upPatrol").onclick = () => startPatrol();
+$("upCop").onclick = buyCop;
 $("upFixAll").onclick = () => fixAll();
 $("upCrane").onclick = () => { if (!S.crane && S.money >= CRANE_COST) { S.money -= CRANE_COST; S.led.buy += CRANE_COST; S.crane = true; SFX.buy(); msg(Tx("Dizalica sa korpom: ulični stubovi se montiraju duplo brže.")); save(); } };
 $("upArmor").onclick = () => { if (!S.armor && S.money >= ARMOR_COST) { S.money -= ARMOR_COST; S.led.buy += ARMOR_COST; S.armor = true; SFX.buy(); msg(Tx("Oklopni kombi: majstori rade i dok huligani bacaju kamenice.")); save(); } };
@@ -1664,7 +1699,6 @@ $("btnStart").onclick = () => {
 // ---------- Map choice on the start card: the invented quarter or real Borča quarters ----------
 const QCW = 66, QCH = 107;
 const partName = k => k === "iz" ? Tx("Izmišljeni grad") : (BQ.parts.find(p => p[0] === k) || [k, k])[1];
-if (MAP) { const li = document.querySelector("li[data-sat]"); if (li) li.textContent = Tx("Što su stanari zadovoljniji, to noću više prozora svetli. Zadovoljstvo raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više."); }   // real buildings have no bar on the roof: their windows show it
 if (isMy(MAP) && $("introP")) $("introP").textContent = Tx`Nasledio si kvart u mestu ${cityName()}. Generator zuji, a lampe su skoro sve ugašene. Stanari plaćaju kad im je noću svetlo i kad im se lampe sviđaju.`;   // own town: the story starts there, not in Borča
 if (isMy(MAP)) { const sm = document.querySelector(".logo small"); if (sm) { sm.textContent = cityName(); sm.style.cssText = "max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block"; } }   // own town: its name under the logo
 const qNum = q => q.part === "iz" ? q.num : BQ.q.filter(x => x.part === q.part).indexOf(q) + 1;
@@ -2644,7 +2678,7 @@ let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => { if (document.hidden) { hiddenAt = Date.now(); save(); if (S.started && !S.paused) $("btnPause").click(); } else if (hiddenAt && S.started) { const t = hiddenAt; hiddenAt = 0; awayReport(t); } });
 window.addEventListener("pagehide", save);
 
-const UP_ICO = {upCrane:"crane", upArmor:"armor", upInd:"factory", upCen:"center", upHeat:"heat", upFixAll:"fixall", upSensor:"sensor", upGlass:"glass", upDispatch:"dispatch", upSvcBulb:"fixall", upMgr:"wrench", upAds:"bolt", upMarket:"center", upContract:"tender", upPbox:"bolt", upHomes:"plot", upProj:"sun", upLoan:"bank", upTender:"tender", upGen:"gen", upTrafo:"bolt", upSolar:"sun", upXmas:"star", upUps:"ups", upGuard:"armor", upGenFix:"wrench", upVan:"van", upSpeed:"van", upPlot:"plot"};
+const UP_ICO = {upCrane:"crane", upArmor:"armor", upInd:"factory", upCen:"center", upHeat:"heat", upFixAll:"fixall", upSensor:"sensor", upGlass:"glass", upDispatch:"dispatch", upSvcBulb:"fixall", upMgr:"wrench", upAds:"bolt", upMarket:"center", upContract:"tender", upPbox:"bolt", upHomes:"plot", upProj:"sun", upLoan:"bank", upTender:"tender", upGen:"gen", upTrafo:"bolt", upSolar:"sun", upXmas:"star", upUps:"ups", upGuard:"armor", upCop:"armor", upGenFix:"wrench", upVan:"van", upSpeed:"van", upPlot:"plot"};
 const setH = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };   // rewrite a button only when its text changes: a rewrite in the middle of a tap swallowed the click on the phone
 const fmtK = v => v >= 1e6 ? +(v / 1e6).toFixed(2) + "M" : v >= 1e4 ? +(v / 1e3).toFixed(1) + "k" : v;
 function setUp(el, title, desc, cost) {
@@ -2745,6 +2779,8 @@ function updateUI() {
   setUp($("upGenFix"), Tx("Servis generatora"), Tx`Ispravnost ${Math.round(S.genHp * 100)}%. Najduže traje na 80–85% opterećenja`, genFixCost());
   setUp($("upVan"), Tx("Servisno vozilo"), Tx`Imaš ${vans.length} od 4 · plata +20 $ po zori`, VAN_COST[vans.length - 1]);
   setUp($("upSpeed"), Tx("Brža vozila i majstori"), Tx`Brzina ${Math.round(SPEED_MULT[S.speedLv] * 100)}% · plata +10 $ po zori · sad plate ${wageOf()} $`, SPEED_COST[S.speedLv]);
+  setUp($("upCop"), Tx("Lokalna policija"), S.cop ? Tx`Obilazi kvart danju i noću · plata ${COP.wage} $ po zori` : Tx`Kola stalno obilaze kvart, teraju huligane i jure lopove u blizini · plata ${COP.wage} $ po zori`, S.cop ? null : COP.cost); $("upCop").hidden = !S.cop && S.night < 2;
+  if (S.cop) $("upCop").querySelector("span:last-child").textContent = Tx("Kupljeno");
   { const e = $("upPatrol"), busy = S.patrol || S.calm > 0;
     setH(e, Tx`<b>${svgI(SHOP_ICO.van, "svg-ico up-ico")}Patrola</b><span>${S.patrol ? Tx("Obilazi kvart…") : S.calm > 0 ? Tx`Kvart je miran još ${Math.ceil(S.calm)} s` : S.phase !== "night" ? Tx("Izlazi samo noću") : Tx("Obiđe kvart, pa 30 s nema huligana")}</span><span><em>${PATROL.cost} $</em></span>`);
     e.disabled = !!busy || S.phase !== "night"; e.classList.toggle("cant", S.money < PATROL.cost); }
@@ -2960,6 +2996,7 @@ function step(dt) {
       }
     }
   }
+  copTick(dt);
   if (S.patrol) patrolTick(S.patrol, dt);
   if (S.patrol) {
     const P = S.patrol;
@@ -3036,7 +3073,7 @@ function updateTraffic(dt) {
       if (c.path) c.lane = 6 + n; else if (c.vert) c.x -= c.dir * (n - o); else c.y += c.dir * (n - o); }
     if (c.path) movePath(c, sp); else if (c.vert) c.y += sp * c.dir; else c.x += sp * c.dir;
     if (night) { c.n++; if (lit) c.lit++; }
-    if (c.type === "police" && S.phase === "night") for (const h of hoods) if (h.state !== "flee" && Math.hypot(h.x - c.x, h.y - c.y) < 60 && scare(h)) { S.money += 3; S.led.bounty += 3; float(h.x, h.y - 14, Tx("Policija! +3 $"), "#7ed39a", true); }
+    if (c.type === "police" && S.phase === "night") for (const h of hoods) if (h.state !== "flee" && Math.hypot(h.x - c.x, h.y - c.y) < 60 && scare(h)) { c.siren = performance.now() + 3000; S.money += 3; S.led.bounty += 3; float(h.x, h.y - 14, Tx("Policija! +3 $"), "#7ed39a", true); }
     for (const h of hoods) if (h.state !== "flee" && !c.honked.has(h) && Math.abs(h.x - c.x) < 24 && Math.abs(h.y - c.y) < 24) {
       c.honked.add(h); h.fear = (h.fear || 0) + .3; float(c.x, c.y - 12, Tx("Biiip!"), "#ffd37a");
       if (S.honkT <= 0) { SFX.honk(); S.honkT = 1; }
@@ -3055,13 +3092,13 @@ function updateTraffic(dt) {
 const VSZ = {van:14, police:10, truck:15, bus:21, small:8.4, wagon:11};
 let VUID = 0;
 const vOff = o => { const z = o.dz || 0, a = o.ang || 0; return {x:o.x - Math.sin(a) * z, y:o.y + Math.cos(a) * z}; };   // where the van or patrol is drawn: off the middle of the street while it passes another one
-function shiftV(k) { for (const o of [...vans, S.patrol]) if (o && o.dz) { const a = o.ang || 0; o.x -= k * Math.sin(a) * o.dz; o.y += k * Math.cos(a) * o.dz; } }
+function shiftV(k) { for (const o of [...vans, ...cops()]) if (o.dz) { const a = o.ang || 0; o.x -= k * Math.sin(a) * o.dz; o.y += k * Math.cos(a) * o.dz; } }
 function vHL(kind) { const L0 = kind === "van" && S.crane ? 16 : VSZ[kind] || 10; return L0 * 1.3 * vSize(L0 * 1.3); }   // half length as drawn
 function keepDistance(dt) {
   const M = [];
   for (const c of traffic) M.push({o:c, car:true, x:c.x, y:c.y, a:c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI), hl:vHL(CAR_KIND[c.type] || "car"), pri:1, mv:true});
   for (const v of vans) if (v.state !== "home") M.push({o:v, ...vOff(v), a:v.ang || 0, hl:vHL("van"), pri:2, mv:v.state === "drive" || v.state === "return"});
-  if (S.patrol) M.push({o:S.patrol, ...vOff(S.patrol), a:S.patrol.ang || 0, hl:vHL("police"), pri:3, mv:true});
+  for (const P of cops()) M.push({o:P, ...vOff(P), a:P.ang || 0, hl:vHL("police"), pri:P.cop && !P.chase ? 2 : 3, mv:!P.at});
   for (const m of M) { if (!m.o.uid) m.o.uid = ++VUID; m.c = Math.cos(m.a); m.s = Math.sin(m.a); }
   const rel = (m, n) => { const dx = n.x - m.x, dy = n.y - m.y; return [dx * m.c + dy * m.s, -dx * m.s + dy * m.c]; };   // along, sideways (+ = right)
   const sees = (m, n) => { const [al, lat] = rel(m, n); return al > 0 && al < m.hl + n.hl + (m.pri > 2 ? 70 : 40) && Math.abs(lat) < 9 ? al - m.hl - n.hl : null; };
@@ -3176,6 +3213,7 @@ function drawVehicle(o, x, y, ang, kind, col, lights, extra) {
   const nS = Math.max(3, Math.min(6, Math.ceil((zt - zb) * pxPerU() / 1.6)));
   for (let i = 0; i <= nS; i++) { const t = i / nS; slab(-L + t * .5 * k, L - t * .7 * k, Wd - (1 - Math.sin(t * 3.14)) * .5 * k, 3.2 * k, zb + (zt - zb) * t, shade(col, i === 0 ? .4 : .58 + .3 * t)); }   // body sides: darker low down, bulging in the middle
   slab(-L + .6 * k, L - .8 * k, Wd - .5 * k, 3 * k, zt, shade(col, 1.08));   // bonnet, roof line and boot lid
+  if (kind === "police") vBox(x, y, c, s, -L + .8 * k, L - 1.2 * k, Wd, zb, zt, col, {ghost:true, face:(i, pts) => { if (i === 1 || i === 3) fillQ(quadAt(pts, 0, 1, .42, .82), "#2457c5"); }});   // blue stripe along the doors
   const front = c * VDN.x + s * VDN.y > 0, P3 = (aa, bb, z) => ({x:x + aa * c - bb * s + UPV.x * z, y:y + aa * s + bb * c + UPV.y * z});
   const nC = Math.max(3, Math.min(5, Math.ceil((cabH * Z - zt) * pxPerU() / 1.6)));
   for (let i = 0; i <= nC; i++) { const t = i / nC; slab(L * cab[0] + t * 1.3 * k, L * cab[1] - t * 2.6 * k, Wd * .84 - t * .9 * k, 2.4 * k, zt + (cabH * Z - zt) * t, i === nC ? shade(col, 1.25) : t > .8 ? shade(col, .9) : t > .45 ? "#2a3852" : glass); }   // glass all round, a thin body-coloured rim, light roof
@@ -3187,8 +3225,12 @@ function drawVehicle(o, x, y, ang, kind, col, lights, extra) {
   else for (const sb of [-.66, .66]) dot(-L + .2 * k, sb * Wd, 3.1 * Z, 1.05 * k, lights === "brake" ? "#ff2a1f" : night ? "#d3261c" : "#8f1f1a", lights === "brake");
   const top = P3(L * (cab[0] + cab[1]) / 2 - .6 * k, 0, cabH * Z), cx = top.x, cy = top.y;
   if (kind === "taxi") uprightAt(ctx, cx, cy, () => { ctx.fillStyle = night ? "#fff3b0" : "#2c2f38"; if (night) { ctx.shadowColor = "#fff3b0"; ctx.shadowBlur = 8; } ctx.beginPath(); ctx.roundRect(cx - 3 * k, cy - 3 * k, 6 * k, 3 * k, k); ctx.fill(); ctx.shadowBlur = 0; });
-  if (kind === "police") uprightAt(ctx, cx, cy, () => { const on = (performance.now() / 220 | 0) % 2; ctx.fillStyle = "#2b2f3a"; ctx.fillRect(cx - 4.5 * k, cy - 2.6 * k, 9 * k, 2.6 * k);
-    ctx.shadowBlur = 10; ctx.fillStyle = ctx.shadowColor = on ? "#4d8bff" : "#7a1a1a"; ctx.fillRect(cx - 4.5 * k, cy - 2.6 * k, 4.3 * k, 2.6 * k); ctx.fillStyle = ctx.shadowColor = on ? "#1a2a6a" : "#ff4d4d"; ctx.fillRect(cx + .2 * k, cy - 2.6 * k, 4.3 * k, 2.6 * k); ctx.shadowBlur = 0; });
+  if (kind === "police") {   // the light bar: two little boxes across the roof, blue and red, turning lights on a call
+    const on = sirenOn(o), ph = performance.now() / 1000 * 4.6, m = L * (cab[0] + cab[1]) / 2 - .6 * k, bz = cabH * Z;
+    for (const sb of [-nearB, nearB]) { const blue = sb > 0, w = Math.max(0, Math.cos(ph * 2 + (blue ? 0 : Math.PI))), f = on ? .45 + .55 * w : night ? .6 : .42, cc = (blue ? [90, 150, 255] : [255, 80, 80]).map(v => Math.round(v * f));
+      if (on) { ctx.shadowColor = blue ? "#5a96ff" : "#ff5050"; ctx.shadowBlur = 4 + 12 * w; }
+      vBox(x + m * c - sb * .38 * Wd * s, y + m * s + sb * .38 * Wd * c, c, s, -1.3 * k, 1.3 * k, .36 * Wd, bz, bz + 1.5 * Z, "#" + cc.map(v => v.toString(16).padStart(2, "0")).join("")); ctx.shadowBlur = 0; }
+  }
 }
 const CAR_KIND = {hatch:"car", small:"small", wagon:"wagon", bus:"bus", taxi:"taxi", police:"police", truck:"truck"};
 const ZLBL = {};
@@ -4925,7 +4967,7 @@ function catchThief(t, how) {
   t.gone = true; firstThiefDone(); recInc("thieves"); dailyInc("thief"); const prize = THIEF.reward + t.loot;
   S.money += prize; S.led.bounty += THIEF.reward; if (S.nst) S.nst.caught++; misProg("thief"); if (t.loot) S.led.theft = Math.max(0, S.led.theft - t.loot);
   burst(t.x, t.y, "#f1c453", 16, 80); float(t.x, t.y - 14, Tx`Lopov uhvaćen! +${prize} $`, "#7ed39a", true);
-  msg(how === "tap" ? Tx`Uhvatio si lopova! +${prize} $` : how === "patrol" ? Tx`Patrola je uhvatila lopova! +${prize} $` : Tx`Svetlo je otkrilo lopova, uhvaćen je! +${prize} $`);
+  msg(how === "tap" ? Tx`Uhvatio si lopova! +${prize} $` : how === "cop" ? Tx`Policija je uhvatila lopova! +${prize} $` : how === "patrol" ? Tx`Patrola je uhvatila lopova! +${prize} $` : Tx`Svetlo je otkrilo lopova, uhvaćen je! +${prize} $`);
 }
 function updateThief(t, dt) {
   t.bob += dt * 10;
@@ -5197,7 +5239,8 @@ function render() {
   for (const s of lit) { const a = lampAlpha(s.lamp); s.lamp.fa = a; hole(s.x, s.y, lr(s), a); }
   if (S.phase === "night") for (const r of refls) hole(r.x, r.y, REF.r, .9);
   if (S.patrol) hole(S.patrol.x, S.patrol.y, PATROL.r, .85);
-  for (const v of vans) if (v.state === "drive" || v.state === "return") {
+  if (copCar) hole(copCar.x, copCar.y, 34, .7);
+  for (const v of [...vans, ...cops()]) if (v.state === "drive" || v.state === "return" || v.siren != null) {
     const fx = v.x + Math.cos(v.ang) * 12, fy = v.y + Math.sin(v.ang) * 12;
     const g = dctx.createRadialGradient(fx, fy, 0, fx, fy, 75);
     g.addColorStop(0, "rgba(0,0,0,.75)"); g.addColorStop(1, "rgba(0,0,0,0)");
@@ -5216,13 +5259,19 @@ function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(dark, 0, 0, cv.width, cv.height); VT(ctx);
   ctx.globalCompositeOperation = "lighter";
   const glow = (x, y, r, c, a) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${c},${.32 * a})`); g.addColorStop(.35, `rgba(${c},${.12 * a})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill(); };
+  // the police lights: on a call one blue and one red beam sweep over the ground round the car, otherwise a weak steady blue
+  const beacon = (o, x, y, r) => {
+    if (!sirenOn(o)) { if (S.phase === "night") glow(x, y, 26, [90,140,255], .6); return; }
+    const a0 = performance.now() / 1000 * 4.6, k = S.phase === "night" ? 1 : .55; glow(x, y, r * .6, [120,140,255], .5 * k);
+    for (const [c, d] of [["80,140,255", 0], ["255,70,70", Math.PI]]) { const g = ctx.createRadialGradient(x, y, 4, x, y, r); g.addColorStop(0, `rgba(${c},${.34 * k})`); g.addColorStop(.5, `rgba(${c},${.14 * k})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g;
+      for (const w of [.6, .44, .28, .14]) { ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, a0 + d - w, a0 + d + w); ctx.closePath(); ctx.fill(); } } };   // two wedges on top of each other: a soft edge
   for (const s of lit) glow(s.x, s.y, lr(s), lampCol(s), s.lamp.fa);
   if (S.phase === "night") for (const r of refls) glow(r.x, r.y, REF.r, REF.col, .9);
   for (const c of traffic) if (S.phase === "night") { const a = c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI), px = -Math.sin(a) * 4, py = Math.cos(a) * 4, d = c.dark ? 36 : 18, r = c.dark ? 44 : 16, k = c.dark ? .95 : .35;   // high beams in the dark, dipped in a lit street
     glow(c.x + Math.cos(a) * d + px, c.y + Math.sin(a) * d + py, r, [255,236,180], k); glow(c.x + Math.cos(a) * d - px, c.y + Math.sin(a) * d - py, r, [255,236,180], k);
-    if (c.type === "police") glow(c.x, c.y, 30, (performance.now() / 220 | 0) % 2 ? [90,140,255] : [255,80,80], .7); }
+    if (c.type === "police") beacon(c, c.x, c.y, 55); }
   for (const a of S.ads || []) if (a.on && houses[a.h]) { const h = houses[a.h], o = up(BZ(h) + 14), c = AD_BR[a.br % AD_BR.length][2]; glow(h.cx + o.x, h.cy + o.y, 40 + 9 * adOf(a.k).pow, [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16)), .8); }
-  if (S.patrol) glow(S.patrol.x, S.patrol.y, PATROL.r, (performance.now() / 300 | 0) % 2 ? [90,140,255] : [255,80,80], .9);
+  for (const P of cops()) beacon(P, P.x, P.y, P.cop ? 75 : PATROL.r);
   ctx.globalCompositeOperation = "source-over";
   drawWeather();
   if (S.heat) { ctx.font = "700 10px Barlow, sans-serif"; ctx.textAlign = "center";
@@ -5234,26 +5283,16 @@ function render() {
   drawGen();
   drawGang();
   hqNight();
-  // windows and satisfaction bars
+  // lit windows, only in the walls (the roofs stay clean): the happier the house, the more of them; exact numbers are on the satisfaction map (H)
   for (const h of houses) {
     if (!hOn(h)) continue;
     const z = BZ(h), o = up(z), Y1 = h.y + h.h, X1 = h.x + h.w;
     if (h.poly) drawWallWins(h, z, o);   // a real building: windows in the walls that face the viewer, floor by floor
-    else winPts(h).forEach((p, i) => {
-      if (!h.win[i] && !(h.glow > .05 && i < 1 + h.sat * 3.2)) return;   // a lit street switches on more windows: the happier the house, the more
-      ctx.fillStyle = h.glow > .05 ? `rgba(255,205,110,${.25 + .7 * h.glow})` : S.phase === "day" ? "rgba(150,180,210,.5)" : "rgba(40,50,80,.5)";
-      ctx.fillRect(p[0] - 2.5 + o.x, p[1] - 3 + o.y, 5, 6);
-    });
     if (h.glow > .05 && !h.poly && !h.fac && !(S.zInd && inRect(h.cx, h.cy, ZONES2.ind.r))) drawFacade(ctx, h, o, true);   // the same light in the walls: shop windows and some flats
     if (xmasOn && S.phase === "night" && h.lit && !h.fac) {   // New Year lights along the roof edge
       const pts = h.poly || [h.x, h.y, X1, h.y, X1, Y1, h.x, Y1], n = pts.length / 2, tq = performance.now() / 400 | 0; let k = h.id;
       for (let i = 0; i < n; i++) { const ax = pts[2 * i], ay = pts[2 * i + 1], bx = pts[(2 * i + 2) % pts.length], by = pts[(2 * i + 3) % pts.length], L = Math.hypot(bx - ax, by - ay), m = Math.max(1, Math.round(L / 7));
         for (let j = 0; j < m; j++, k++) { const t = j / m; if ((k + tq) % 5 === 0) continue; ctx.fillStyle = XMAS_C[k % 4]; ctx.fillRect(ax + (bx - ax) * t + o.x - 1.1, ay + (by - ay) * t + o.y - 1.1, 2.2, 2.2); } }
-    }
-    if (!h.poly && (h.lit || (S.phase === "day" && h.sat > .02))) {   // not on real buildings: there the slanted yellow bars on the roofs looked like stray windows; the lit windows and the satisfaction map (H) show the same
-      const bw = h.w - 6, bx = h.x + 3, by = h.y + h.h - 6;
-      ctx.fillStyle = "rgba(8,10,20,.75)"; ctx.fillRect(bx + o.x, by + o.y, bw, 4);
-      ctx.fillStyle = h.sat > .6 ? "#7ed39a" : h.sat > .3 ? "#f1c453" : "#ff9d8f"; ctx.fillRect(bx + .5 + o.x, by + .5 + o.y, (bw - 1) * h.sat, 3);
     }
   }
   for (const s of slots) {
@@ -5286,9 +5325,7 @@ function render() {
   hqBehind(() => { drawSeats(); drawPeds(); drawStrays(); drawMoths(); drawTraffic(); });
   shiftV(1);   // draw vans and the patrol where they steer aside, then put them back on their route
   hqBehind(() => { for (const v of vans) if (v.state !== "home") drawVan(v); }); hqCars(); for (const v of vans) if (v.state === "home") drawVan(v);
-  if (S.patrol) {
-    const P = S.patrol; P.sharp = true; drawVehicle(P, P.x, P.y, P.ang + (P.yaw || 0), "police", "#eef1f6", S.phase === "night" ? "on" : "off");   // the patrol is a 3D police car with a flashing light bar
-  }
+  for (const P of cops()) { P.sharp = true; drawVehicle(P, P.x, P.y, P.ang + (P.yaw || 0), "police", "#eef1f6", S.phase === "night" ? "on" : "off"); }
   for (const v of vans) {
     if (v.state === "work") { const onb = (performance.now() / 250 | 0) % 2; ctx.fillStyle = onb ? "#ffb02e" : "#7a4b0a"; ctx.shadowColor = "#ffb02e"; ctx.shadowBlur = onb ? 10 : 0; ctx.beginPath(); ctx.arc(v.x, v.y, 3, 0, 6.28); ctx.fill(); ctx.shadowBlur = 0; }
     if (v.state === "drive" || v.state === "return") { const bx = v.x - Math.cos(v.ang) * 12, by = v.y - Math.sin(v.ang) * 12; ctx.fillStyle = "#ff3b30"; ctx.fillRect(bx - 1.5, by - 1.5, 3, 3); }
@@ -5603,11 +5640,11 @@ try { if (localStorage.getItem("lightThemUp.sideOff")) document.body.classList.a
 $("btnShop").onclick = () => setShop(true); $("btnShop2").onclick = () => mq.matches ? setShop(true) : setSide(!document.body.classList.contains("side-off"));
 $("btnShopClose").onclick = () => setShop(false);
 $("scrim").onclick = () => setShop(false);
-for (const id of ["upPlot", "upPatrol"]) $(id).addEventListener("click", () => { if (mq.matches) setTimeout(() => setShop(false), 250); });   // these show something new on the map; a generator, van or speed buy keeps the shop open (Borko: maybe I need something else too)
+for (const id of ["upPlot", "upPatrol", "upCop"]) $(id).addEventListener("click", () => { if (mq.matches) setTimeout(() => setShop(false), 250); });   // these show something new on the map; a generator, van or speed buy keeps the shop open (Borko: maybe I need something else too)
 setInterval(() => { if (S.started && !S.paused) save(); }, 4000);
 window.__game = {freeSpot, yardOk, PARKS, MSEG, XS, get MAP() { return MAP; }, spawnThief, CARS, get thieves() { return thieves; }, S, slots, houses, FIXTURES, BULBS, ROUTES, combo, computeCover, moodOf, districtTone, step, routeOpen, spawnHood, scare, tapSlot, save, readSave, load,
   view: () => ({VZ, VX, VY, VSH:VSH(), VH:VH(), W, cssW, PW:pbox().w, ISO}), proj, toWorld, cv2scr, scr2cv, setView: (z, x, y) => setView(z, x, y),
-  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg, narMake, narTick, narStart, narDone, narCalc, narF, narLv, narShow, NAR_F, NAR_B, NAR_C, narAway, galaMake, galaTick, galaCheck, galaRoute, galaShow, GALA, HQ, showAt, DEPR, setPhase:p => { S.phase = p; S.dark = p === "night" ? .78 : .12; }};
+  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, addVan, spawnCar, startPatrol, buyCop, get copCar() { return copCar; }, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg, narMake, narTick, narStart, narDone, narCalc, narF, narLv, narShow, NAR_F, NAR_B, NAR_C, narAway, galaMake, galaTick, galaCheck, galaRoute, galaShow, GALA, HQ, showAt, DEPR, setPhase:p => { S.phase = p; S.dark = p === "night" ? .78 : .12; }};
 
 
 // ---------- Map zoom (every map): two fingers pinch and move, one finger or the mouse moves the map, mouse wheel, + − and ⤢ ----------
@@ -5737,11 +5774,12 @@ const HINT_LIST = [   // [key, when, sentence]; the first one whose moment has c
   ["zones", () => !MAP && S.night >= 3 && S.money >= 350, Tx("Šetalište voli toplo svetlo, a Industrija belu LED, i obe plaćaju više: kupuješ ih u Prodavnici.")],
   ["gang", () => S.phase === "night" && S.night >= GANG_N && !S.gang.gone && hoods.some(h => h.state !== "flee"), Tx("Traka „Banda“ pokazuje koliko je banda jaka u kvartu, a „Bes“ raste svaki put kad nekog oteraš. Kad snaga bande padne skoro do nule, banda se seli i dobijaš bonus."), Tx("Banda i bes")],
   ["zone", () => zones.length > 0, Tx("Gde oteraš huligana, taj deo je dve noći zatvoren za bandu. Oteraj ih tri puta na istom mestu i tuda više nikad ne prolaze."), Tx("Zatvoreno za bandu")],
-  ["sat", () => S.night >= 2 && houses.some(h => hOn(h) && h.sat >= .7), MAP ? Tx("Što su stanari zadovoljniji, to noću više prozora svetli. Zadovoljstvo raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više.") : Tx("Zelena traka na kući je zadovoljstvo stanara. Raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više."), Tx("Zadovoljstvo stanara")],
+  ["sat", () => S.night >= 2 && houses.some(h => hOn(h) && h.sat >= .7), Tx("Što su stanari zadovoljniji, to noću više prozora svetli. Zadovoljstvo raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više."), Tx("Zadovoljstvo stanara")],
   ["spots", () => !MAP && S.phase === "night" && (S.night >= 2 || SPOTS.some(o => o.lit)), Tx("Trafika i stajalište plaćaju bonus dok su noću osvetljeni. U mraku tu najradije svraćaju lopovi."), Tx("Trafika i stajalište")],
   ["landmark", () => MAP && LMK.length > 0 && S.phase === "night", Tx("Posebna mesta sa žutim natpisom (škola, crkva, pijaca…) traže svoje svetlo. Osvetli ih onako kako piše i plaćaju bonus cele noći."), Tx("Posebna mesta")],
   ["mission", () => S.mission && !S.mission.done && !S.mission.fail, Tx("Misija noći piše u traci za poruke. Ispuni je do zore za nagradu, a ako propadne, plaćaš malu kaznu."), Tx("Misija noći")],
   ["tender", () => !!S.tender, Tx("Gradski tender traje nekoliko noći: avans dobiješ odmah, nagradu kad ga ispuniš, a penal ako ne stigneš do roka. Napredak vidiš u Prodavnici."), Tx("Gradski tender")],
+  ["cop", () => !S.cop && !S.gang.gone && S.night >= 3 && S.money >= COP.cost, Tx("Dosadili su ti huligani i lopovi? U Prodavnici uzmi lokalnu policiju: kola stalno obilaze kvart."), Tx("Lokalna policija")],
   ["rep", () => S.phase === "day" && S.night >= 3, Tx("Reputacija firme (zvezdice u jutarnjem izveštaju) raste posle dobro osvetljenih noći, a pada od krađa i propalih misija. Svaka nova zvezdica donosi nagradu."), Tx("Reputacija")],
   ["mgr", () => !Object.keys(S.mgr || {}).length && slots.filter(s => s.lamp).length >= 14 && S.money >= MGR_COST[0], Tx("Mnogo lampi za održavanje? U Prodavnici zaposli majstora: sam popravlja i menja sijalice u jednom delu kvarta."), Tx("Majstor")],
 ];
