@@ -3962,7 +3962,7 @@ function drawFirms() {
 // Ads run only on power the lamps leave over (never past 100%), so they cannot switch a lamp off or trip the breaker.
 const ADS = [
   {id:"neon", cost:400, g:1.15, rent:60, pow:1, max:8, night:3, prev:0, w:36, h:13, ico:"🔆"},
-  {id:"board", cost:2500, g:1.18, rent:350, pow:2, max:6, night:6, prev:2, w:42, h:22, ico:"🪧"},
+  {id:"board", cost:2500, g:1.18, rent:350, pow:2, max:6, night:6, prev:2, w:42, h:22, ico:"🖼️"},
   {id:"led", cost:15000, g:1.2, rent:2000, pow:4, max:4, night:10, prev:2, w:48, h:28, ico:"📺"},
 ];
 const AD_DARK = .4, AD_CEN = 1.5;
