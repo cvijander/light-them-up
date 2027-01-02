@@ -3176,7 +3176,7 @@ function keepDistance(dt) {
   for (const c of traffic) add(c, CAR_KIND[c.type] || "car", c.x, c.y, c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI), 1, !(c.hold > 0), true);
   for (const v of vans) if (v.state !== "home" && !(v.al < .5)) { const p = vOff(v); add(v, "van", p.x, p.y, lookA(v), 2, v.state === "drive" || v.state === "return"); }
   for (const P of cops()) { const p = vOff(P); add(P, "police", p.x, p.y, lookA(P), P.cop && !P.chase ? 2 : 3, !P.at && !!P.path.length); }
-  for (const w of walkers()) M.push({o:w.o, ped:true, x:w.x, y:w.y, a:w.a, hl:w.vr, w:w.vr, pri:0, mv:false});   // people, dogs and cats: every vehicle stops for them
+  for (const w of walkers()) M.push({o:w.o, ped:true, stray:w.stray, x:w.x, y:w.y, a:w.a, hl:w.vr, w:w.vr, pri:0, mv:false});   // people, dogs and cats: every vehicle stops for them
   for (const m of M) { if (!m.o.uid) m.o.uid = ++VUID; m.c = Math.cos(m.a); m.s = Math.sin(m.a); }
   const rel = (m, n) => { const dx = n.x - m.x, dy = n.y - m.y; return [dx * m.c + dy * m.s, -dx * m.s + dy * m.c]; };   // along, sideways (+ = right)
   const ext = (m, n) => { const cc = Math.abs(m.c * n.c + m.s * n.s), ss = Math.abs(m.c * n.s - m.s * n.c); return [n.hl * cc + n.w * ss, n.hl * ss + n.w * cc]; };   // n's half size along m and across m
@@ -3192,8 +3192,12 @@ function keepDistance(dt) {
       if (n.ped) {   // someone on foot (or a dog, a cat) in its way: brake and wait; one already waiting for this vehicle to pass lets it go first
         const [al, lat] = rel(m, n), [ea, el] = ext(m, n), g = al - m.hl - ea;
         if (n.o.waitV === o && (Math.abs(lat) >= m.w + el - 1 || n.o.yieldT > 0 && Math.abs(lat) > m.w * .4)) continue;   // waiting at the side for this vehicle to pass (or letting it go after both waited): go
+        if (n.stray && m.mv && !n.o.flee && al > -m.hl && g < 90 && Math.abs(lat) < m.w + el + 3) {   // a cat or dog in the road with a vehicle coming: it dashes off to the kerb (the near one, unless it is already past the middle)
+          const sd = lat > -m.w * .3 ? 1 : -1, mv = Math.max(4, sd * (m.w + el + 7) - lat) * sd;
+          n.o.flee = {x:n.x - m.s * mv, y:n.y + m.c * mv, t:1.2};
+        }
         if (al <= 0 || g > 60 || Math.abs(lat) >= m.w + el + .5) continue;
-        const k = clamp((g - 3) / 24, 0, 1); if (k < fP) fP = k; if (k < f) { f = k; o.lb = n.o; block = null; byPed = true; }
+        const k = n.stray ? clamp((g - 2) / 10, 0, 1) : clamp((g - 3) / 24, 0, 1);   // an animal is quick to get out of the way: brake only at the last moment, it is gone by then if (k < fP) fP = k; if (k < f) { f = k; o.lb = n.o; block = null; byPed = true; }
         continue;
       }
       const [al, lat] = rel(m, n), [ea, el] = ext(m, n), g = al - m.hl - ea, dot = m.c * n.c + m.s * n.s;
@@ -3598,6 +3602,12 @@ function updateStrays(dt) {
   if (!night) { strays = []; return; }
   if (strays.length < 3 && Math.random() < dt * .2) { const e = Math.random() < .5 ? 0 : W, y = 40 + Math.random() * (boundY() - 80); strays.push({x:e, y, tx:e, ty:y, t:0, dog:Math.random() < .35, col:["#2b2b2f", "#c98a4a", "#8a8a90", "#e8e2d6"][Math.random() * 4 | 0], bob:0}); }
   for (const a of strays) {
+    if (a.flee) {   // running off the road, fast
+      const F = a.flee, dx = F.x - a.x, dy = F.y - a.y, d = Math.hypot(dx, dy), st = (a.dog ? 95 : 85) * dt; F.t -= dt;
+      if (d > 1) { a.x += dx / d * Math.min(d, st); a.y += dy / d * Math.min(d, st); a.f = dx >= 0 ? 1 : -1; a.bob += dt * 22; a.sit = false; }
+      if (d <= 1 || F.t <= 0) { a.flee = null; a.tx = a.x; a.ty = a.y; a.t = rnd(2.5, 5); }   // safe on the side: it waits a moment, then looks for a lamp again
+      continue;
+    }
     a.t -= dt;
     if (a.t <= 0) { const lit = slots.filter(s => isLit(s) && !strays.some(b => b !== a && Math.hypot(b.tx - s.x, b.ty - s.y) < 22)); const s = lit[Math.random() * lit.length | 0]; if (s) {   // a lamp no other cat or dog has taken
  const ox = s.x - s.rx, oy = s.y - s.ry, ol = Math.hypot(ox, oy); if (ol > 1) { a.tx = s.x + ox / ol * 9 + oy / ol * rnd(-8, 8); a.ty = s.y + oy / ol * 9 - ox / ol * rnd(-8, 8); } else { a.tx = s.x + rnd(-10, 10); a.ty = s.y + rnd(6, 14); } } a.t = rnd(8, 14); }   // it sits under the lamp on the sidewalk side, never out in the lane
