@@ -891,7 +891,7 @@ function bldZ(b) { const h = b.house != null ? houses[b.house] : null; if (h) re
 // A wall seen at a sharp angle gets wider windows further apart (they would shrink to slanted lines), an almost edge-on wall gets none.
 function wallWins(h, z) {
   if (h.ww) return h.ww;
-  const ww = wallGrid(h.poly, h, z); winHide(h, z, ww); return (h.ww = ww);
+  return (h.ww = wallGrid(h.poly, h, z));
 }
 function wallGrid(P, h, z) {
   const n = P.length / 2; let A2 = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; A2 += P[2 * i] * P[2 * j + 1] - P[2 * j] * P[2 * i + 1]; }
@@ -913,24 +913,63 @@ function drawPanes(c, b, z) {
   const h = b.house != null ? houses[b.house] : null, ws = h ? wallWins(h, z) : b.ww || (b.ww = wallGrid(b.f, {id:Math.round(b.cx + b.cy), lv:b.lv}, z)); if (!ws.length) return;
   const o = up(z); c.fillStyle = "rgba(16,21,34,.5)"; c.beginPath(); for (const w of ws) winPath(c, w, o); c.fill();
 }
-// A window is drawn after all the buildings, so it must not show where a building in front of it (or another wing of its own
-// building, around a courtyard) covers that wall: Borko saw windows floating on roofs in Madrid. Checked once per house.
-function winHide(h, z, ws) {
-  const me = BLD.find(b => b.house != null && houses[b.house] === h), key = b => proj(b.x1, b.y1).y, k0 = me ? key(me) : -1e9;
-  const near = BLD.filter(b => b === me || key(b) > k0 && b.x1 + 80 > h.x && b.x0 - 80 < h.x + h.w && b.y1 + 80 > h.y && b.y0 - 80 < h.y + h.h);
-  for (const w of ws) {
-    const tm = w.t + w.dt / 2, x = w.ax + w.ux * (w.u + w.du / 2) + UPV.x * z * tm, y = w.ay + w.uy * (w.u + w.du / 2) + UPV.y * z * tm;
-    w.hid = near.some(b => { const zb = bldZ(b), ks = b === me ? [z] : [0, zb / 2, zb];   // own roof only; a building in front with its whole body
-      return ks.some(k => ptIn(x - UPV.x * k, y - UPV.y * k, b.f)); });
-  }
+// The lit windows are drawn after all the buildings, so each one is checked against everything that stands in front of its wall:
+// every building painted later in the map picture, the generator house and the service building. A window that is covered even
+// partly stays dark (its dark pane is in the map picture, cut off properly there). Checked again only when something is built.
+let OCC = null, occKey = "";
+function occl() {
+  const key = S.zInd + "|" + hqStage(); if (OCC && key === occKey) return OCC;
+  const k = ISO ? 1.5 : 1, rect = (x, y, w, h) => [x, y, x + w, y, x + w, y + h, x, y + h], T = HQ_ST[hqStage()], g = up(T.h * k);
+  OCC = MAP ? BLD.map(b => ({f:b.f, z:bldZ(b), k:proj(b.x1, b.y1).y, h:b.house != null ? houses[b.house] : null}))
+    : houses.filter(h => !(h.fac && !S.zInd)).map(h => ({f:rect(h.x, h.y, h.w, h.h), z:BZ(h), k:proj(h.x + h.w, h.y + h.h).y, h}));
+  OCC.sort((a, b) => a.k - b.k);   // the same order, back to front, as in the map picture
+  OCC.push({f:rect(GOFF.x + 11, GOFF.y + 128, 36, 32), z:12 * k}, {f:rect(DEPR.x, DEPR.y, 66, 20), z:T.h * k});
+  if (T.up) OCC.push({f:rect(DEPR.x + 5 + g.x, DEPR.y + 1 + g.y, 56, 17), z:T.up * HQ_FL * k});
+  for (const o of OCC) { o.x0 = o.y0 = 1e9; o.x1 = o.y1 = -1e9; for (let i = 0; i < o.f.length; i += 2) { const q = proj(o.f[i], o.f[i + 1]); o.x0 = Math.min(o.x0, q.x); o.x1 = Math.max(o.x1, q.x); o.y0 = Math.min(o.y0, q.y - o.z); o.y1 = Math.max(o.y1, q.y); } }   // its box on the screen
+  occKey = key; return OCC;
 }
-// At night, over the darkness: only the windows with a light on, in two warm tones. The happier the house, the more of them.
+function covers(o, x, y, roof) {   // does building o hide the map point (x, y)? Its whole body, or only its roof
+  if (roof) return ptIn(x - UPV.x * o.z, y - UPV.y * o.z, o.f);
+  const q = proj(x, y); if (q.x < o.x0 || q.x > o.x1 || q.y < o.y0 || q.y > o.y1) return false;
+  const f = o.f, ex = x - UPV.x * o.z, ey = y - UPV.y * o.z; if (ptIn(x, y, f) || ptIn(ex, ey, f)) return true;
+  const sd = (ax, ay, bx, by, px, py) => (bx - ax) * (py - ay) - (by - ay) * (px - ax);   // else: the line down the height of the building crosses one of its walls
+  for (let i = 0, j = f.length - 2; i < f.length; j = i, i += 2) if (sd(x, y, ex, ey, f[i], f[i + 1]) > 0 !== sd(x, y, ex, ey, f[j], f[j + 1]) > 0 && sd(f[i], f[i + 1], f[j], f[j + 1], x, y) > 0 !== sd(f[i], f[i + 1], f[j], f[j + 1], ex, ey) > 0) return true;
+  return false;
+}
+function winHide(h, ws, pts) {   // pts(w) = points of the window on the map; marks the hidden ones
+  const all = occl(), i = all.findIndex(o => o.h === h), me = all[i], near = all.filter((o, j) => j > i && me && o.x0 < me.x1 && o.x1 > me.x0 && o.y0 < me.y1 && o.y1 > me.y0);
+  for (const w of ws) w.hid = pts(w).some(([x, y]) => near.some(o => covers(o, x, y)) || !!h.poly && covers(me, x, y, true));   // its own roof: another wing around a courtyard
+}
+const IN5 = [[.5, .5], [.06, .06], [.94, .06], [.06, .94], [.94, .94]];   // the middle and just inside the corners
+function facadeHide(h, F, z) {
+  if (F.occ === occl()) return; F.occ = OCC;
+  winHide(h, F.win, w => IN5.map(([a, b]) => { const u = w.u + w.du * a, t = z * (w.t + w.dt * b); return [(w.s ? h.x + h.w : h.x + u) + UPV.x * t, (w.s ? h.y + u : h.y + h.h) + UPV.y * t]; }));
+}
+function wallHide(h, ws, z) {
+  if (h.wocc === occl()) return; h.wocc = OCC;
+  winHide(h, ws, w => IN5.map(([a, b]) => { const u = w.u + w.du * a, t = z * (w.t + w.dt * b); return [w.ax + w.ux * u + UPV.x * t, w.ay + w.uy * u + UPV.y * t]; }));
+}
+// New Year lights along the roof edge: one place every 7 units, without those behind another building
+function roofBulbs(h, z) {
+  if (h.bulbs && h.bocc === occl()) return h.bulbs; h.bocc = occl();
+  const pts = h.poly || [h.x, h.y, h.x + h.w, h.y, h.x + h.w, h.y + h.h, h.x, h.y + h.h], n = pts.length / 2, o = up(z), out = [];
+  for (let i = 0; i < n; i++) { const ax = pts[2 * i], ay = pts[2 * i + 1], bx = pts[(2 * i + 2) % pts.length], by = pts[(2 * i + 3) % pts.length], m = Math.max(1, Math.round(Math.hypot(bx - ax, by - ay) / 7));
+    for (let j = 0; j < m; j++) out.push({x:ax + (bx - ax) * j / m + o.x, y:ay + (by - ay) * j / m + o.y}); }
+  const poly = h.poly; h.poly = null; winHide(h, out, p => [[p.x, p.y]]); h.poly = poly;   // on its own roof edge: only other buildings count
+  return (h.bulbs = out);
+}
+// At night: only the windows with a light on, in two warm tones. The happier the house, the more of them.
 const WIN_COL = ["255,205,110", "255,226,165"];
-function drawWallWins(h, z, o) {
-  if (h.glow <= .05) return;
-  const ws = wallWins(h, z), lim = .1 + .4 * h.sat;
-  for (let k = 0; k < 2; k++) { ctx.fillStyle = `rgba(${WIN_COL[k]},${.3 + .6 * h.glow})`; ctx.beginPath();
-    for (const w of ws) if (w.r < lim && !w.hid && (w.r * 997 | 0) % 3 < 2 === !k) winPath(ctx, w, o); ctx.fill(); }
+function drawWallWins(c, h, z, o) {
+  const ws = wallWins(h, z); wallHide(h, ws, z); const lim = .1 + .4 * h.sat;
+  for (let k = 0; k < 2; k++) { c.fillStyle = `rgba(${WIN_COL[k]},${.3 + .6 * h.glow})`; c.beginPath();
+    for (const w of ws) if (w.r < lim && !w.hid && (w.r * 997 | 0) % 3 < 2 === !k) winPath(c, w, o); c.fill(); }
+}
+// Every lit window in the quarter. Drawn twice a frame: into the picture before people and vehicles (so they pass in front of the
+// windows), and as holes in the darkness, so the windows shine through it.
+function drawLitWindows(c) {
+  for (const h of houses) { if (h.glow <= .05 || !hOn(h)) continue; const z = BZ(h);
+    if (h.poly) drawWallWins(c, h, z, up(z)); else if (!h.fac && !(S.zInd && inRect(h.cx, h.cy, ZONES2.ind.r))) { facadeHide(h, facade(h), z); drawFacade(c, h, up(z), true); } }
 }
 // lit = false: the walls in the map picture (day colours); lit = true: only the windows that shine at night
 function drawFacade(c, h, o, lit) {
@@ -943,7 +982,7 @@ function drawFacade(c, h, o, lit) {
     c.fillStyle = F.awn; q(0, 1.5, h.w - 3, .52, .12); c.fillStyle = "rgba(255,255,255,.35)"; for (let u = 3; u < h.w - 4; u += 6) q(0, u, 3, .52, .12); }
   F.win.forEach((w, k) => {
     if (w.s && !ISO) return;
-    if (lit) { if (w.door && !w.shop) return; if (!w.shop && !(hrand(h, 20 + k) < .2 + .65 * h.sat)) return;
+    if (lit) { if (w.hid || w.door && !w.shop) return; if (!w.shop && !(hrand(h, 20 + k) < .2 + .65 * h.sat)) return;
       c.fillStyle = w.shop ? `rgba(255,236,190,${.4 + .55 * h.glow})` : `rgba(255,205,110,${.25 + .7 * h.glow})`; }
     else c.fillStyle = w.shop ? (w.door ? "rgba(70,96,118,.95)" : "rgba(96,128,152,.92)") : w.door ? "rgba(58,40,30,.92)" : "rgba(20,24,34,.75)";
     q(w.s, w.u, w.du, w.t, w.dt); });
@@ -5816,7 +5855,7 @@ function render() {
   { const k = VZ / bgV.z, ox = (bgV.x - VX) * sc * VZ - cv.width * BGM * k, oy = (bgV.y - VY) * sc * VZ - cv.height * BGM * k;   // copy only the part of the map picture that is on the screen
     const sx = Math.max(0, -ox / k), sy = Math.max(0, -oy / k), sw = Math.min(bg.width - sx, cv.width / k + 1), sh = Math.min(bg.height - sy, cv.height / k + 1);
     ctx.setTransform(1, 0, 0, 1, 0, 0); if (sw > 0 && sh > 0) ctx.drawImage(bg, sx, sy, sw, sh, ox + sx * k, oy + sy * k, sw * k, sh * k); }   // stretched for a moment while zooming, redrawn sharp right after
-  VT(ctx); drawSnowGround();
+  VT(ctx); drawSnowGround(); drawLitWindows(ctx);   // only in the walls, the roofs stay clean: the happier the house, the more of them; exact numbers are on the satisfaction map (H)
   for (const s of slots) {
     if (!avail(s)) continue;
     if (!s.lamp) { ctx.strokeStyle = s.zone === "park" ? "rgba(255,200,130,.5)" : "rgba(200,210,230,.28)"; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(s.x, s.y, 6, 0, 6.28); ctx.stroke(); ctx.setLineDash([]); continue; }
@@ -5882,6 +5921,7 @@ function render() {
   dctx.fillStyle = `rgba(3,5,16,${S.dark.toFixed(3)})`; dctx.fillRect(0, 0, dark.width, dark.height);
   VT(dctx); { const m = dctx.getTransform(); dctx.setTransform(m.a * DKS, m.b * DKS, m.c * DKS, m.d * DKS, m.e * DKS, m.f * DKS); } dctx.globalCompositeOperation = "destination-out";
   const lit = slots.filter(isLit);
+  drawLitWindows(dctx);
   const hole = (x, y, r, a) => { const g = dctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(.6, `rgba(0,0,0,${.8 * a})`); g.addColorStop(1, "rgba(0,0,0,0)"); dctx.fillStyle = g; dctx.beginPath(); dctx.arc(x, y, r, 0, 6.28); dctx.fill(); };
   for (const s of lit) { const a = lampAlpha(s.lamp); s.lamp.fa = a; hole(s.x, s.y, lr(s), a); }
   if (S.phase === "night") for (const r of refls) hole(r.x, r.y, REF.r, .9);
@@ -5923,18 +5963,8 @@ function render() {
   drawGen();
   drawGang();
   hqNight();
-  // lit windows, only in the walls (the roofs stay clean): the happier the house, the more of them; exact numbers are on the satisfaction map (H)
-  for (const h of houses) {
-    if (!hOn(h)) continue;
-    const z = BZ(h), o = up(z), Y1 = h.y + h.h, X1 = h.x + h.w;
-    if (h.poly) drawWallWins(h, z, o);   // a real building: windows in the walls that face the viewer, floor by floor
-    if (h.glow > .05 && !h.poly && !h.fac && !(S.zInd && inRect(h.cx, h.cy, ZONES2.ind.r))) drawFacade(ctx, h, o, true);   // the same light in the walls: shop windows and some flats
-    if (xmasOn && S.phase === "night" && h.lit && !h.fac) {   // New Year lights along the roof edge
-      const pts = h.poly || [h.x, h.y, X1, h.y, X1, Y1, h.x, Y1], n = pts.length / 2, tq = performance.now() / 400 | 0; let k = h.id;
-      for (let i = 0; i < n; i++) { const ax = pts[2 * i], ay = pts[2 * i + 1], bx = pts[(2 * i + 2) % pts.length], by = pts[(2 * i + 3) % pts.length], L = Math.hypot(bx - ax, by - ay), m = Math.max(1, Math.round(L / 7));
-        for (let j = 0; j < m; j++, k++) { const t = j / m; if ((k + tq) % 5 === 0) continue; ctx.fillStyle = XMAS_C[k % 4]; ctx.fillRect(ax + (bx - ax) * t + o.x - 1.1, ay + (by - ay) * t + o.y - 1.1, 2.2, 2.2); } }
-    }
-  }
+  if (xmasOn && S.phase === "night") { const tq = performance.now() / 400 | 0;   // New Year lights along the roof edges
+    for (const h of houses) if (hOn(h) && h.lit && !h.fac) roofBulbs(h, BZ(h)).forEach((p, j) => { const k = h.id + j; if (p.hid || (k + tq) % 5 === 0) return; ctx.fillStyle = XMAS_C[k % 4]; ctx.fillRect(p.x - 1.1, p.y - 1.1, 2.2, 2.2); }); }
   for (const s of slots) {
     if (!s.lamp || !avail(s)) continue;
     const L = s.lamp;
