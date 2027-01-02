@@ -3282,7 +3282,7 @@ function bigV(v) {
   const heads = (pts, v0, v1) => { const f = night ? "#fff6d0" : "#f4efdc", go = () => { fillQ(quadAt(pts, .05, .24, v0, v1), f); fillQ(quadAt(pts, .76, .95, v0, v1), f); }; night ? shine("#fff2b0", 8, go) : go(); };
   const tails = (pts, v0, v1) => { const br = lights === "brake", f = br ? "#ff2a1f" : night ? "#d3261c" : "#a3221b", go = () => { fillQ(quadAt(pts, .05, .2, v0, v1), f); fillQ(quadAt(pts, .8, .95, v0, v1), f); }; br ? shine(f, 8, go) : go(); };
   const blues = (a, z, w = .8) => {   // a light bar across the roof, two blue lamps blinking in turn
-    const on = sirenOn(o), ph = performance.now() / 1000 * 9.2; boxAt(a - 1.2 * k, a + 1.2 * k, 0, Wd * w, z, z + .5, "#2b303a");
+    const on = sirenOn(o), ph = performance.now() / 1000 * 9.2; if (o) { o.lp = P(a, 0, (z + 1.4) * Z); o.lk = k; } boxAt(a - 1.2 * k, a + 1.2 * k, 0, Wd * w, z, z + .5, "#2b303a");
     for (const b of [-nearB, nearB]) { const q = on ? Math.max(0, Math.cos(ph + (b > 0 ? 0 : Math.PI))) : 0, f = on ? .55 + .45 * q : night ? .7 : .6, go = () => boxAt(a - 1 * k, a + 1 * k, b * Wd * w * .6, Wd * w * .36, z + .5, z + 2, "#" + [90, 155, 255].map(n => Math.round(n * f).toString(16).padStart(2, "0")).join("")); on ? shine("#5a96ff", 4 + 12 * q, go) : go(); } };
   const amber = (a, z) => { const p = P(a, 0, z * Z), on = Math.sin(performance.now() / 160) > 0; uprightAt(ctx, p.x, p.y, () => { ctx.fillStyle = "#2b303a"; ctx.fillRect(p.x - 2.6 * k, p.y - .2 * k, 5.2 * k, 1.1 * k); const go = () => { ctx.fillStyle = on ? "#ffc35a" : "#b85f14"; ctx.beginPath(); ctx.arc(p.x, p.y, 1.9 * k, Math.PI, 0); ctx.fill(); }; on ? shine("#ff9a2a", 10, go) : go(); }); };
   // a lorry's cab, a0 to the nose: bumper, grille and lights low down, a big windscreen leaning back, door, side window, mirrors
@@ -3426,7 +3426,7 @@ function drawVehicle(o, x, y, ang, kind, col, lights, extra) {
   const top = P3(L * (cab[0] + cab[1]) / 2 - .6 * k, 0, cabH * Z), cx = top.x, cy = top.y;
   if (kind === "taxi") uprightAt(ctx, cx, cy, () => { ctx.fillStyle = night ? "#fff3b0" : "#2c2f38"; if (night) { ctx.shadowColor = "#fff3b0"; ctx.shadowBlur = 8; } ctx.beginPath(); ctx.roundRect(cx - 3 * k, cy - 3 * k, 6 * k, 3 * k, k); ctx.fill(); ctx.shadowBlur = 0; });
   if (kind === "police") {   // the light bar: two little boxes across the roof, blue and red, turning lights on a call
-    const on = sirenOn(o), ph = performance.now() / 1000 * 4.6, m = L * (cab[0] + cab[1]) / 2 - .6 * k, bz = cabH * Z;
+    const on = sirenOn(o), ph = performance.now() / 1000 * 4.6, m = L * (cab[0] + cab[1]) / 2 - .6 * k, bz = cabH * Z; if (o) { o.lp = P3(m, 0, bz + .9 * Z); o.lk = k; }
     for (const sb of [-nearB, nearB]) { const blue = sb > 0, w = Math.max(0, Math.cos(ph * 2 + (blue ? 0 : Math.PI))), f = on ? .45 + .55 * w : night ? .6 : .42, cc = (blue ? [90, 150, 255] : [255, 80, 80]).map(v => Math.round(v * f));
       if (on) { ctx.shadowColor = blue ? "#5a96ff" : "#ff5050"; ctx.shadowBlur = 4 + 12 * w; }
       vBox(x + m * c - sb * .38 * Wd * s, y + m * s + sb * .38 * Wd * c, c, s, -1.3 * k, 1.3 * k, .36 * Wd, bz, bz + 1.5 * Z, "#" + cc.map(v => v.toString(16).padStart(2, "0")).join("")); ctx.shadowBlur = 0; }
@@ -3439,6 +3439,21 @@ function zoneLabelAt(k, r, tw) {   // the zone's name goes where no lamp badge s
   const cx = r[0] + r[2] / 2, c = [[cx, r[1] + r[3] - 10], [r[0] + tw / 2 + 8, r[1] + r[3] - 10], [r[0] + r[2] - tw / 2 - 8, r[1] + r[3] - 10], [cx, r[1] + r[3] - 34], [cx, r[1] + 18], [cx, r[1] + r[3] / 2]];
   const free = ([x, y]) => lblFree(x, y, tw / 2);
   return (ZLBL[key] = c.find(free) || c[0]);
+}
+// The turning lights, drawn after the vehicles and from the lamp bar on the roof (o.lp, set when the vehicle is drawn), never from the
+// road: on a call two beams sweep round at roof height, otherwise a weak steady blue at the lamps. c2: the second beam, red for the police.
+function roofLights(o, r, c2 = "255,70,70") {
+  const q = o.lp, on = sirenOn(o), night = S.phase === "night"; if (!q || !on && !night) return;
+  const a0 = performance.now() / 1000 * 4.6, k = night ? 1 : .55, sz = o.lk || 1.3;
+  const halo = (c, R, al) => uprightAt(ctx, q.x, q.y, () => { const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, R); g.addColorStop(0, `rgba(${c},${al})`); g.addColorStop(.4, `rgba(${c},${al * .35})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(q.x, q.y, R, 0, 6.28); ctx.fill(); });
+  ctx.save(); ctx.globalCompositeOperation = "lighter";
+  if (!on) halo("90,140,255", 9 * sz, .35);
+  else {
+    for (const [c, d] of [["80,140,255", 0], [c2, Math.PI]]) { const g = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, r); g.addColorStop(0, `rgba(${c},${.3 * k})`); g.addColorStop(.5, `rgba(${c},${.11 * k})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g;
+      for (const w of [.5, .36, .23, .11]) { ctx.beginPath(); ctx.moveTo(q.x, q.y); ctx.arc(q.x, q.y, r, a0 + d - w, a0 + d + w); ctx.closePath(); ctx.fill(); } }   // wedges on top of each other: a soft edge
+    halo(Math.sin(a0 * 2) > 0 ? "90,150,255" : c2, 12 * sz, .75);
+  }
+  ctx.restore();
 }
 function drawTraffic() {
   const night = S.phase === "night";
@@ -5696,20 +5711,11 @@ function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(dark, 0, 0, cv.width, cv.height); VT(ctx);
   ctx.globalCompositeOperation = "lighter";
   const glow = (x, y, r, c, a) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${c},${.32 * a})`); g.addColorStop(.35, `rgba(${c},${.12 * a})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 6.28); ctx.fill(); };
-  // the police lights: on a call one blue and one red beam sweep over the ground round the car, otherwise a weak steady blue
-  const beacon = (o, x, y, r, c2 = "255,70,70") => {   // c2: the second beam, red for the police, blue for the ambulance and the fire engine
-    if (!sirenOn(o)) { if (S.phase === "night") glow(x, y, 26, [90,140,255], .6); return; }
-    const a0 = performance.now() / 1000 * 4.6, k = S.phase === "night" ? 1 : .55; glow(x, y, r * .6, [120,140,255], .5 * k);
-    for (const [c, d] of [["80,140,255", 0], [c2, Math.PI]]) { const g = ctx.createRadialGradient(x, y, 4, x, y, r); g.addColorStop(0, `rgba(${c},${.34 * k})`); g.addColorStop(.5, `rgba(${c},${.14 * k})`); g.addColorStop(1, `rgba(${c},0)`); ctx.fillStyle = g;
-      for (const w of [.6, .44, .28, .14]) { ctx.beginPath(); ctx.moveTo(x, y); ctx.arc(x, y, r, a0 + d - w, a0 + d + w); ctx.closePath(); ctx.fill(); } } };   // two wedges on top of each other: a soft edge
   for (const s of lit) glow(s.x, s.y, lr(s), lampCol(s), s.lamp.fa);
   if (S.phase === "night") for (const r of refls) glow(r.x, r.y, REF.r, REF.col, .9);
   for (const c of traffic) if (S.phase === "night") { const a = c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI), hw = c.type === "moto" ? 0 : 4, px = -Math.sin(a) * hw, py = Math.cos(a) * hw, d = c.dark ? 36 : 18, r = c.dark ? 44 : 16, k = c.dark ? .95 : .35;   // high beams in the dark, dipped in a lit street
-    glow(c.x + Math.cos(a) * d + px, c.y + Math.sin(a) * d + py, r, [255,236,180], k); glow(c.x + Math.cos(a) * d - px, c.y + Math.sin(a) * d - py, r, [255,236,180], k);
-    if (c.type === "police") beacon(c, c.x, c.y, 55); }
-  for (const c of traffic) if ((c.type === "ambulance" || c.type === "fire") && sirenOn(c)) beacon(c, c.x, c.y, 60, "80,140,255");
+    glow(c.x + Math.cos(a) * d + px, c.y + Math.sin(a) * d + py, r, [255,236,180], k); glow(c.x + Math.cos(a) * d - px, c.y + Math.sin(a) * d - py, r, [255,236,180], k); }
   for (const a of S.ads || []) if (a.on && houses[a.h]) { const h = houses[a.h], o = up(BZ(h) + 14), c = AD_BR[a.br % AD_BR.length][2]; glow(h.cx + o.x, h.cy + o.y, 40 + 9 * adOf(a.k).pow, [1, 3, 5].map(i => parseInt(c.substr(i, 2), 16)), .8); }
-  for (const P of cops()) beacon(P, P.x, P.y, P.cop ? 75 : PATROL.r);
   ctx.globalCompositeOperation = "source-over";
   drawWeather();
   if (S.heat) { ctx.font = "700 10px Barlow, sans-serif"; ctx.textAlign = "center";
@@ -5764,11 +5770,8 @@ function render() {
   shiftV(1);   // draw vans and the patrol where they steer aside, then put them back on their route
   hqBehind(() => { for (const v of vans) if (!inLot(v)) drawVan(v); }); drawLot();
   for (const P of cops()) { P.sharp = true; drawVehicle(P, P.x, P.y, P.ang + (P.yaw || 0), "police", "#eef1f6", S.phase === "night" ? "on" : "off"); }
-  for (const v of vans) {
-    if (v.al < .5) continue;
-    if (v.state === "work") { const onb = (performance.now() / 250 | 0) % 2; ctx.fillStyle = onb ? "#ffb02e" : "#7a4b0a"; ctx.shadowColor = "#ffb02e"; ctx.shadowBlur = onb ? 10 : 0; ctx.beginPath(); ctx.arc(v.x, v.y, 3, 0, 6.28); ctx.fill(); ctx.shadowBlur = 0; }
-    if (v.state === "drive" || v.state === "return") { const bx = v.x - Math.cos(v.ang) * 12, by = v.y - Math.sin(v.ang) * 12; ctx.fillStyle = "#ff3b30"; ctx.fillRect(bx - 1.5, by - 1.5, 3, 3); }
-  }
+  for (const c of traffic) if (c.type === "police") roofLights(c, 55); else if (c.type === "ambulance" || c.type === "fire") roofLights(c, 60, "80,140,255");
+  for (const P of cops()) roofLights(P, P.cop ? 75 : PATROL.r);
   shiftV(-1);
   for (const p of parts) { ctx.globalAlpha = 1 - p.t / p.life; ctx.fillStyle = p.col; ctx.fillRect(p.x, p.y, p.sz, p.sz); }
   ctx.globalAlpha = 1;
