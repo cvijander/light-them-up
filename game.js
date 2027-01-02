@@ -1263,6 +1263,21 @@ function preview(s, tool, direct) {
   const cb = !s.lamp && cableTo(s), cl = cb ? Tx`Cena ${tool.cost + cb.cost} $ (lampa ${tool.cost} $ + kabl ${Math.round(cb.d)} m ${cb.cost} $).` : "";
   msg(Tx`Radar: +${coverGain(s, tool)}% svetla. ${why} ${s.lamp ? "" : Tx("Prevuci prstom ili strelicama, pa Postavi.")}` + (cl ? " " + cl : ""), mood < 0); return true;
 }
+// The brush: once a fixture and its bulb are chosen, every tap on a free spot puts up that lamp at once, with no more questions.
+// "Promeni" opens the bulb question again; "Gotovo", Esc, a right click or another tool puts the brush down.
+let brush = false, bulbAsk = false;   // bulbAsk: the bulb question is open before a spot is picked
+const brushOn = () => brush && !!toolModel();
+function brushStop(s, m) {   // a tap that would likely be regretted is not bought at once: the spot waits for Place, with the reason
+  const c = cableTo(s).cost, [mood, why] = moodOf(s, m);
+  if (S.tips["over" + genCap()] && planPow() + m.power > genCap() * OVER_MAX) return Tx("Generator je pun: neće svetleti. Uzmi štedljivu ili jači generator.");   // the first time the big generator card (overWarn) says it
+  if (mood < 0) return why;
+  return c > m.cost ? Tx`Daleko je od generatora: kabl košta ${c} $, a lampa ${m.cost} $.` : "";
+}
+function brushPut(s) {   // s is the pending free spot
+  const m = toolModel(), why = S.money >= instCost(m, s) && brushStop(s, m);
+  if (why) { msg(why + " " + Tx("Ako ipak hoćeš, dodirni Postavi."), true); return; }
+  tapSlot(s, false);
+}
 function tapSlot(s, direct) {
   S.sel = s; S.whyAt = performance.now();   // a sad lamp shows why for a few seconds
   if (S.addon) { applyAddon(s); return; }
@@ -1277,7 +1292,7 @@ function tapSlot(s, direct) {
     order(s, "bulb", nb, swapCost(L, nb)); return;
   }
   const tool = toolModel(), L = s.lamp;
-  if (!L) { if (!tool) { S.pending = null; msg(s.zone === "park" ? Tx("Mesto u parku. Ovde ide fenjer.") : Tx("Prazno mesto. Izaberi lampu dole, pa dodirni ovde.")); return; } if (preview(s, tool, direct)) return; order(s, "install", tool, instCost(tool, s)); return; }
+  if (!L) { if (!tool) { S.pending = null; msg(s.zone === "park" ? Tx("Mesto u parku. Ovde ide fenjer.") : Tx("Prazno mesto. Izaberi lampu dole, pa dodirni ovde.")); return; } if (preview(s, tool, direct)) return; if (order(s, "install", tool, instCost(tool, s)) && !tut) brush = true; return; }
   if (tool && tool.f !== L.m.f) { if (preview(s, tool, direct)) return; order(s, "install", tool, tool.cost); return; }
   S.pending = null;
   if (L.state === "broken") { order(s, "repair", L.m, fixCost(L)); return; }
@@ -1431,7 +1446,7 @@ function figAt(p, touch) {
 }
 
 cv.addEventListener("pointerdown", e => {
-  e.preventDefault();
+  e.preventDefault(); if (e.button > 0) return;   // the right button only puts the tool down
   const p = toWorld(e); if (e.pointerType === "mouse") S.hover = p; else S.tapAt = {x:p.x, y:p.y, t:performance.now()};
   if (S.paused) return;
   if (S.tool === "pbox") { placePbox(p); return; }
@@ -1471,11 +1486,11 @@ cv.addEventListener("pointermove", e => {
 });
 const endDrag = () => {
   if (!drag) return; const d = drag; drag = null;
-  if (!d.moved) { if (d.was) tapSlot(d.s, false); }
+  if (!d.moved) { if (d.was) tapSlot(d.s, false); else if (brushOn() && S.pending === d.s) { brushPut(d.s); updateUI(); } }
   else msg(Tx`Pomereno. Radar: +${coverGain(d.s, toolModel())}% svetla. Dodirni Postavi.`);
 };
 cv.addEventListener("pointerup", endDrag);
-cv.addEventListener("pointercancel", () => { drag = null; });
+cv.addEventListener("pointercancel", () => { if (drag && !drag.was && brushOn()) S.pending = null; drag = null; });   // a second finger came down to zoom: no lamp
 cv.addEventListener("pointerleave", () => { S.hover = null; });
 cv.addEventListener("contextmenu", e => { e.preventDefault(); setTool(null); });
 
@@ -1556,17 +1571,19 @@ for (const B of Object.values(BULBS)) {
   $("bulbPick").querySelector(".bp-row").appendChild(b);
 }
 function askBulb(id) {
-  const s = S.pending; if (!s) return;
+  const s = S.pending; if (!toolModel()) return;
   S.bulb = id; SFX.click(); refreshTools(); save();
+  if (!s) { bulbAsk = false; brush = true; const m = toolModel(); msg(Tx`${m.f.name} + ${m.b.name}: svaki dodir na mapi odmah postavlja ovu lampu.`); updateUI(); return; }
   S.pending = null; preview(s, toolModel(), false);   // the radar note for the new bulb
   updateUI();
 }
 function bulbPickUI() {
-  const el = $("bulbPick"), s = S.pending, on = !!(s && toolModel()) && !pal && !(drag && drag.moved);   // not while the lamp is being dragged: it would sit in the way
+  const el = $("bulbPick"), s = S.pending, on = !!toolModel() && (bulbAsk || !!s && !brushOn()) && !pal && !(drag && drag.moved);   // not while the lamp is being dragged: it would sit in the way
   el.hidden = !on; document.body.classList.toggle("placing", on); if (!on) return;
   const B = BULBS[S.bulb]; el.setAttribute("aria-label", Tx("Koju sijalicu hoćeš?"));
   setH(el.querySelector(".bp-t"), `<b>${Tx("Koju sijalicu hoćeš?")}</b><span>${Tx`svetlo ${Math.round(B.rf * 100)}% · struja ${B.power} · traje ${B.life} s`}</span>`);
   for (const b of Object.values(BULBS)) { const e = $("bp-" + b.id); setH(e, `${ICONS[b.id]}<b>${b.name}</b><span>${BULB_WHY[b.id]}</span><em>${b.cost} $</em>`); e.setAttribute("aria-pressed", String(b.id === S.bulb)); }
+  if (!s) { el.classList.remove("bp-up"); return; }
   const q = proj(s.x, s.y), f = VZ * cssW / pbox().w, c = cv2scr((q.x - VX) * f, (q.y - VY) * f), R = stRect();
   el.classList.toggle("bp-up", c.y > (R.top + R.bottom) / 2);   // on the other half of the map, so it never covers the spot
 }
@@ -1585,7 +1602,7 @@ document.addEventListener("pointermove", e => {
   if (!pal) return;
   if (!pal.moved) {
     if (Math.hypot(e.clientX - pal.x0, e.clientY - pal.y0) < 12) return;
-    pal.moved = true; setTool(pal.f);
+    pal.moved = true; if (S.tool !== pal.f) setTool(pal.f);
     ghost = document.createElement("div"); ghost.className = "ghost-lamp"; ghost.style.setProperty("--c", FIXTURES[pal.f].css); document.body.appendChild(ghost);
   }
   ghost.style.left = e.clientX + "px"; ghost.style.top = (e.clientY - 34) + "px";   // a bit above the finger so it stays visible
@@ -1612,7 +1629,7 @@ const palEnd = e => {
   if (ghost) { ghost.remove(); ghost = null; }
   if (e.type === "pointercancel") return;
   const s = S.pending;
-  if (s && !s.job) { S.pending = null; tapSlot(s, false); updateUI(); }   // dropped: the bulb question comes up, Place puts it in
+  if (s && !s.job) { S.pending = null; tapSlot(s, false); if (S.pending === s && !s.lamp && brushOn()) brushPut(s); updateUI(); }   // dropped: the bulb question comes up, Place puts it in
   else msg(Tx("Lampa nije postavljena. Pusti je pored ulice ili u parku."), true);
 };
 document.addEventListener("pointerup", palEnd); document.addEventListener("pointercancel", palEnd);
@@ -1641,12 +1658,13 @@ function pickBulb(id) {
   S.bulb = id;SFX.click(); if (S.tool !== "bulb") setTool("bulb");  else { refreshTools(); const B = BULBS[id]; msg(Tx`Menjaš samo sijalicu: ${B.name}. Dodirni lampu na mapi.` + " " + bulbRule(B)); }
   save();
 }
-function cycleBulb() { const ids = Object.keys(BULBS), id = ids[(ids.indexOf(S.bulb) + 1) % ids.length]; if (S.pending && toolModel()) askBulb(id); else pickBulb(id); }
+function cycleBulb() { const ids = Object.keys(BULBS), id = ids[(ids.indexOf(S.bulb) + 1) % ids.length]; if (toolModel()) askBulb(id); else pickBulb(id); }
 refreshTools();
 function setTool(id) {
   if (id && id !== S.tool && id !== "bulb") SFX.click();
   if (S.pending && !S.pending.lamp && !S.pending.job) setSlotPos(S.pending, S.pending.bx, S.pending.by);
   S.tool = id; S.pending = null; S.sel = null; if (id) S.addon = null;
+  brush = false; bulbAsk = !!FIXTURES[id] && !tut;   // a new fixture: ask for its bulb right away
   for (const F of Object.values(FIXTURES)) $("tool-" + F.id).setAttribute("aria-pressed", String(id === F.id));
   $("btnRef").setAttribute("aria-pressed", String(id === "ref")); refreshTools();
   if (id === "ref") tip("ref", Tx("Kako radi reflektor"), Tx("Dodirni mesto na mapi gde dolaze huligani. Svetli odmah do zore i tera ih, ali ne broji se u osvetljenost. Košta 10 $, najviše 5."));
@@ -1672,6 +1690,13 @@ $("btnHint").onclick = () => {
   msg(Tx`Savet: ovde ${m.name} daje +${coverGain(b.s, m)}% svetla. ${why}`, mood < 0);
 };
 $("btnNoTool").onclick = () => setTool(null);
+$("brDone").onclick = () => setTool(null);
+$("brChange").onclick = () => { bulbAsk = !bulbAsk; SFX.click(); updateUI(); };
+function brushUI() {   // while the brush is on, the row under the map shows what it puts up instead of the gang bars and the floodlight
+  const on = brushOn(), m = toolModel(); document.body.classList.toggle("brushing", on); $("brChange").hidden = $("brDone").hidden = !on; if (!on) return;
+  setH($("brChange"), `<i style="color:${m.f.css}">${ICONS[m.f.id]}</i><i>${ICONS[m.b.id]}</i><span><b>${m.b.name} · ${m.cost} $</b><small>${Tx("Promeni")}</small></span>`);
+  $("brChange").title = m.name; $("brChange").setAttribute("aria-pressed", String(bulbAsk));
+}
 function buyGen() { const c = GEN_COST[S.genLv]; if (!(c && S.money >= c)) return false; S.money -= c; S.led.buy += c; S.genLv++; S.genHp = 1; msg(Tx`Novi generator nivo ${S.genLv + 1}: kapacitet ${GEN_CAP[S.genLv]}, ispravnost 100%.`); save(); return true; }
 $("upGen").onclick = buyGen;
 const genFixCost = () => S.genHp >= .995 ? null : Math.ceil((1 - S.genHp) * 90 * (S.phase === "day" ? .5 : 1));
@@ -1691,7 +1716,8 @@ $("upSensor").onclick = () => armAddon("sensor");
 $("upGlass").onclick = () => armAddon("glass");
 $("dawnOk").onclick = () => { $("dawn").hidden = true; };
 $("awayOk").onclick = () => { $("away").hidden = true; };
-$("gwOk").onclick = () => genWarnClose(false); $("gwShop").onclick = () => { if (gwBuy && buyGen()) genWarnClose(false, true); else genWarnClose(true); };   // enough money: one tap buys the generator (and installs the lamp that was waiting) $("gwGo").onclick = () => genWarnClose(false, true);
+$("gwOk").onclick = () => genWarnClose(false); $("gwShop").onclick = () => { if (gwBuy && buyGen()) genWarnClose(false, true); else genWarnClose(true); };   // enough money: one tap buys the generator (and installs the lamp that was waiting)
+$("gwGo").onclick = () => genWarnClose(false, true);
 $("upTrafo").onclick = () => { const c = TRAFO_COST[S.trafo || 0]; if (S.genLv >= 3 && c && S.money >= c) { S.money -= c; S.led.buy += c; S.trafo = (S.trafo || 0) + 1; SFX.buy(); msg(Tx`Nova trafostanica: kapacitet je sada ${genCap()}.`); save(); } };
 $("upSolar").onclick = () => { if (S.unlocked && !S.solar && S.money >= SOLAR_COST) { S.money -= SOLAR_COST; S.led.buy += SOLAR_COST; S.solar = true; SFX.buy(); msg(Tx`Solarni paneli: kapacitet ${genCap()}, struja 30% jeftinija.`); save(); } };
 $("upGuard").onclick = () => { if (!S.guard && S.money >= GUARD_COST) { S.money -= GUARD_COST; S.led.buy += GUARD_COST; S.guard = true; SFX.buy(); msg(Tx("Čuvar generatora: ograda i čuvar hvataju diverzanta pre nego što ugasi struju.")); save(); } };
@@ -2775,9 +2801,9 @@ function updateUI() {
   $("btnSkip").hidden = !(S.phase === "day" && S.started);
   $("btnRef").classList.toggle("off", S.phase !== "night");
   document.body.classList.toggle("bignight", !!S.big && S.phase === "night");
-  { const placing = !!(S.pending && toolModel()), ax = placing && !S.pending.lamp ? S.pending.axis : "";
+  { const placing = !!(S.pending && toolModel()) && !(brushOn() && drag && !drag.moved), ax = placing && !S.pending.lamp ? S.pending.axis : "";
     $("placeBar").hidden = !placing; $("actions").hidden = placing; $("btnHint").hidden = !toolModel();
-    $("mvL").hidden = $("mvR").hidden = $("mvU").hidden = $("mvD").hidden = !ax; bulbPickUI(); }
+    $("mvL").hidden = $("mvR").hidden = $("mvU").hidden = $("mvD").hidden = !ax; if (S.pending) bulbAsk = false; bulbPickUI(); brushUI(); }
   $("btnRef").querySelector("span").textContent = refls.length ? `${refls.length}/${REF.max}` : `${REF.cost} $`;
   { const c = pboxNext(), n = (S.pbox || []).length; setUp($("upPbox"), Tx("Razvodni ormar"), S.tool === "pbox" ? Tx("Dodirni mapu gde da ga postavim") : Tx`Postaviš ga gde hoćeš: lampe oko njega imaju kratak kabl i jeftinije su. +${PBOX_CAP} struje. Imaš ${n} od ${PBOX_COST.length}`, c); }
   setUp($("upGen"), Tx("Jači generator"), Tx`Nivo ${S.genLv + 1}, kapacitet ${GEN_CAP[S.genLv]}${S.genLv < 3 ? " → " + GEN_CAP[S.genLv + 1] : ""}`, GEN_COST[S.genLv]);
@@ -6047,10 +6073,12 @@ function drawRadar(s, m) {
   const [mood, why] = moodOf(s, m);
   const before = districtTone(s.district), after = districtTone(s.district, {slot:s, m});
   const toneTxt = after.bonus > before.bonus ? Tx("Ista boja svetla: +25% prihoda") : after.bonus < before.bonus ? Tx("Kvari bonus za istu boju svetla") : null;
-  const lines = [[Tx`+${gainCache.v}% svetla`, gainCache.v < 2 ? "#ff9d8f" : "#7ed39a", "700 18px Barlow Condensed, sans-serif"],
+  const lines = [[Tx`+${gainCache.v}% svetla` + (!s.lamp && brushOn() ? ` · ${instCost(m, s)} $` : ""), gainCache.v < 2 ? "#ff9d8f" : "#7ed39a", "700 18px Barlow Condensed, sans-serif"],
     [why, mood > 0 ? "#7ed39a" : mood < 0 ? "#ff9d8f" : "#c9cfdb", "500 12px Barlow, sans-serif"]];
   if (toneTxt) lines.push([toneTxt, after.bonus > before.bonus ? "#7ed39a" : "#f1c453", "500 12px Barlow, sans-serif"]);
-  if (!s.lamp && m.power > genCap() * OVER_MAX - S.used) lines.push([Tx("Generator je pun: neće svetleti. Uzmi štedljivu ili jači generator."), "#ff9d8f", "600 12px Barlow, sans-serif"]);
+  const stop = !s.lamp && S.pending === s && brushOn() && !drag ? brushStop(s, m) : "";   // why the brush did not put this one up by itself
+  if (stop && stop !== why) lines.push([stop, "#ff9d8f", "600 12px Barlow, sans-serif"]);
+  else if (!s.lamp && m.power > genCap() * OVER_MAX - S.used) lines.push([Tx("Generator je pun: neće svetleti. Uzmi štedljivu ili jači generator."), "#ff9d8f", "600 12px Barlow, sans-serif"]);
   ctx.textAlign = "center";
   let bw = 0; for (const [t, , f] of lines) { ctx.font = f; bw = Math.max(bw, ctx.measureText(t).width); }
   bw += 34; const bh = 10 + lines.length * 17;
@@ -6142,7 +6170,7 @@ function zoomAt(z, ux, uy) { const wx = ux / VZ + VX, wy = uy / VZ + VY, nz = cl
     if (r && q.u >= r.x && q.u <= r.x + r.w && q.v >= r.y && q.v <= r.y + r.h) { e.stopPropagation(); e.preventDefault(); }
   }, true);
   stage.addEventListener("pointerdown", e => {
-    if (e.target !== cv || replay) return;
+    if (e.target !== cv || replay || e.button > 0) return;
     pts.set(e.pointerId, unit(e));
     if (pts.size === 1 && (e.pointerType !== "mouse" || canPan()) && (MAP || canPan()) && !nearPending(e) && !onFigure(e)) { defer = {x:e.clientX, y:e.clientY, id:e.pointerId, type:e.pointerType}; e.stopPropagation(); e.preventDefault(); }
     if (pts.size === 2) {   // second finger: stop whatever the first one started and zoom instead
@@ -6278,7 +6306,7 @@ const TUT = [   // one thing at a time; the bulb row and the reflector stay hidd
   {el:"cv", t:Tx("Dolazi huligan"), s:Tx("Gledaj levu ivicu: odatle iz bande dolazi huligan (crvene oči). Ide crvenim isprekidanim putevima i traži lampe da ih razbije kamenom."), run:true, hand:"watch",
     enter:() => { for (const o of hoods) if (o.state !== "flee") scare(o, true); const h = spawnHood(); if (!h) return false; tut.h = h; S.flashCd = 0; },
     spot:() => tut.h && tut.h.state !== "flee" && hoods.includes(tut.h) ? {x:Math.max(12, tut.h.x), y:tut.h.y} : null, done:() => tut.t > 6 || tut.h.state === "flee" || !hoods.includes(tut.h)},
-  {el:"cv", t:Tx("Oteraj huligana"), s:() => Tx("Sad ga dodirni: baterijom ga oteraš i dobiješ 5 $. Tuda neko vreme neće prolaziti.") + " " + Tx`Razbijenu lampu servis popravlja: stub ${FIXTURES.kl.repair} $ + nova sijalica ${BULBS.ob.cost} $ = ${FIXTURES.kl.repair + BULBS.ob.cost} $. Zato ih teraj na vreme!`,   // stays until he is chased off, so there is time to read it act:true, hand:"char",
+  {el:"cv", t:Tx("Oteraj huligana"), s:() => Tx("Sad ga dodirni: baterijom ga oteraš i dobiješ 5 $. Tuda neko vreme neće prolaziti.") + " " + Tx`Razbijenu lampu servis popravlja: stub ${FIXTURES.kl.repair} $ + nova sijalica ${BULBS.ob.cost} $ = ${FIXTURES.kl.repair + BULBS.ob.cost} $. Zato ih teraj na vreme!`, act:true, hand:"char",   // stays until he is chased off, so there is time to read it
     enter:() => { const h = tut.h; if (!h || h.state === "flee" || !hoods.includes(h)) return false; S.flashCd = 0;
       if (h.x < 30 || h.x > W - 30 || h.y < 30 || h.y > boundY() - 30) { const k = h.path.findIndex((q, i) => i >= h.i && q.x > 40 && q.x < W - 40 && q.y > 40 && q.y < boundY() - 40); if (k >= 0) { h.i = k; h.x = h.path[k].x; h.y = h.path[k].y; } } },
     spot:() => tut.h && tut.h.state !== "flee" ? {x:tut.h.x, y:tut.h.y} : null, done:() => tut.h.state === "flee" || !hoods.includes(tut.h)},

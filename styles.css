@@ -467,3 +467,10 @@ body.side-off .up-grp,.sec-ups[hidden]{display:none!important}
 @media (max-width:899px){body:not(.shop-open) .up-grp{display:none}}
 .tool:not([aria-pressed="true"]) .st{max-height:2.6em;overflow:hidden}
 .side{grid-auto-rows:max-content}   /* the info box at the bottom keeps its full height */
+
+/* The brush: what every tap puts up (Promeni) and the way out (Gotovo), in the row under the map */
+body.brushing #gang,body.brushing #btnRef{display:none}
+.br-chg{display:flex;align-items:center;gap:5px;text-align:left;border-color:var(--sodium);color:var(--ink);padding:0 9px} .br-chg i{display:flex} .br-chg svg{width:22px;height:22px}
+.br-chg b{color:var(--ink);text-transform:none;font-family:var(--body)} .br-chg b,.br-chg small{display:block;line-height:1.15;font-size:13px} .br-chg small{font-size:12px;color:var(--sodium)} .br-chg[aria-pressed="true"]{background:var(--panel2);box-shadow:0 0 0 1px var(--sodium)}
+.br-done{background:var(--sodium);border-color:var(--sodium);color:#1c1206;font-weight:700}
+@media (max-width:899px){body.brushing #btnHint{display:none}}
