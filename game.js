@@ -171,14 +171,16 @@ const stars = () => 1 + STAR_AT.filter(v => S.rep >= v).length;
 const starStr = n => "★".repeat(n) + "☆".repeat(5 - n);
 const STAR_PERK = [Tx("Osnovni nivo"), Tx("Stanari plaćaju 5% više"), Tx("Tenderi plaćaju 15% više"), Tx("LED čip 15% jeftiniji i stanari javljaju lopove"), Tx("Grad daje +60 $ svake zore i popravke su 20% jeftinije")];
 const TARIFF = 1.4;   // expensive power night: +40%
-const wageOf = () => (S.cop ? COP.wage : 0) + (vans.length - 1) * 20 + S.speedLv * 10 + mgrLvSum() * MGR_WAGE;   // paid every dawn
+const wageOf = () => (S.cop ? COP.wage : 0) + (S.plow && S.snow.lv > .04 ? PLOW.wage : 0) + (vans.length - 1) * 20 + S.speedLv * 10 + mgrLvSum() * MGR_WAGE;   // paid every dawn
 
-const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, firmUp:{}, firmHouse:{}, rival:null, rivals:{}, rivalHouse:{}, rushT:null, ads:[], nar:{offers:[], work:[], t:4, id:1, fresh:0, vans:0, fix:0}, gala:null, galaCd:0, ug:{q:[], done:0, lv:1, sw:0, last:""}, spic:null, spicCd:0, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
+const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, firmUp:{}, firmHouse:{}, rival:null, rivals:{}, rivalHouse:{}, rushT:null, ads:[], nar:{offers:[], work:[], t:4, id:1, fresh:0, vans:0, fix:0}, gala:null, galaCd:0, ug:{q:[], done:0, lv:1, sw:0, last:""}, spic:null, spicCd:0, snow:{left:0, lv:0, n:0, cd:0, c:""}, plow:false, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
   order:0, scared:0, broken:0, flashCd:0, spawnT:10, used:0, inc:0, cover:0, coverT:0, goal:0, banner:null,
   night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0, adv:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, xmas:0, deco:{}, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, cop:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
 const S = DEFAULTS();
 let thieves = [], traffic = [], peds = [];
 let copCar = null;   // the local police car while S.cop
+let plow = null, SNC = null, SNG = [], SNB = null, snowV = 0;   // the snow plough and the street cells under snow (see "Snow")
+function snowReset() { plow = null; snowV++; SNC = null; }
 const cops = () => [S.patrol, copCar].filter(Boolean);
 const sirenOn = o => !!o && o.siren > performance.now();   // blue and red lights turning; else the bar only glows
 const CARS = [{x:119, y:228, v:1, col:"#8a2f2f"}, {x:291, y:625, v:1, col:"#2f5a8a"}, {x:539, y:262, v:1, col:"#c9c9c9"}, {x:200, y:109, v:0, col:"#3d7a4a"}, {x:405, y:321, v:0, col:"#b88a2f"}, {x:240, y:609, v:0, col:"#5a3d7a"}];   // parked at the kerb, half on the sidewalk, clear of the traffic lanes
@@ -532,6 +534,7 @@ function spawnPedMap() {
 function polyPath(c, f) { c.beginPath(); c.moveTo(f[0], f[1]); for (let i = 2; i < f.length; i += 2) c.lineTo(f[i], f[i + 1]); c.closePath(); }
 // Park trees stand up: a shadow on the grass, a trunk and a round crown in two greens (drawn once into the map picture, so they cost nothing per frame)
 function drawTrees(c, trees) {
+  TREES = trees;   // the snow lies on them too
   trees.sort((a, b) => proj(a[0], a[1]).y - proj(b[0], b[1]).y);   // back to front
   for (const [x, y, tr] of trees) { const r = tr * .95, th = r * .7, h = th + r * .9;
     c.fillStyle = "rgba(0,0,0,.3)"; c.beginPath(); c.ellipse(x + SHV.x * h * .7, y + SHV.y * h * .7, r * 1.05, r * .8, Math.atan2(SHV.y, SHV.x), 0, 6.28); c.fill();
@@ -540,6 +543,19 @@ function drawTrees(c, trees) {
       c.fillStyle = "#24502f"; c.beginPath(); c.arc(x, y - h, r, 0, 6.28); c.fill();
       c.fillStyle = "#33713f"; c.beginPath(); c.arc(x - r * .22, y - h - r * .2, r * .72, 0, 6.28); c.fill();
       c.fillStyle = "rgba(180,230,150,.28)"; c.beginPath(); c.arc(x - r * .4, y - h - r * .45, r * .32, 0, 6.28); c.fill(); });
+  }
+}
+function mapNames(c, col) {
+  // street names along the longest straight piece of each street
+  c.font = "600 12px Barlow, sans-serif"; c.textAlign = "center"; const done = new Set();
+  for (const g of MSEG.slice().sort((a, b) => b.len - a.len)) {
+    if (!g.name || g.cl < 1 || done.has(g.name)) continue; const need = c.measureText(g.name).width + 30; if (g.len < need) continue;
+    let mx = 0, my = 0, ok = false;
+    for (const t of [.5, .38, .62, .26, .74]) { mx = g.ax + (g.bx - g.ax) * t; my = g.ay + (g.by - g.ay) * t; if (mx < 40 || mx > W - 40 || my < 40 || my > H - 40) continue;
+      if (lblFree(mx, my, (need - 30) / 2 * Math.max(Math.abs(proj(g.ux, g.uy).x), .4))) { ok = true; break; } }   // keep street names off the lamp badges
+    if (!ok) continue;
+    done.add(g.name); let a = Math.atan2(g.uy, g.ux); if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI;
+    c.save(); c.translate(mx, my); c.rotate(a); c.fillStyle = col; c.fillText(g.name, 0, 4); c.restore();
   }
 }
 function drawBgMap(c) {
@@ -574,17 +590,7 @@ function drawBgMap(c) {
     else if (h) { c.strokeStyle = "rgba(0,0,0,.3)"; c.lineWidth = 1; c.beginPath(); if (b.x1 - b.x0 > b.y1 - b.y0) { c.moveTo(b.x0, (b.y0 + b.y1) / 2); c.lineTo(b.x1, (b.y0 + b.y1) / 2); } else { c.moveTo((b.x0 + b.x1) / 2, b.y0); c.lineTo((b.x0 + b.x1) / 2, b.y1); } c.stroke(); }
     c.restore(); c.save(); c.translate(UPV.x * z, UPV.y * z); c.strokeStyle = "rgba(255,255,255,.12)"; c.lineWidth = .8; polyPath(c, b.f); c.stroke(); c.restore();
   }
-  // street names along the longest straight piece of each street
-  c.font = "600 12px Barlow, sans-serif"; c.textAlign = "center"; const done = new Set();
-  for (const g of MSEG.slice().sort((a, b) => b.len - a.len)) {
-    if (!g.name || g.cl < 1 || done.has(g.name)) continue; const need = c.measureText(g.name).width + 30; if (g.len < need) continue;
-    let mx = 0, my = 0, ok = false;
-    for (const t of [.5, .38, .62, .26, .74]) { mx = g.ax + (g.bx - g.ax) * t; my = g.ay + (g.by - g.ay) * t; if (mx < 40 || mx > W - 40 || my < 40 || my > H - 40) continue;
-      if (lblFree(mx, my, (need - 30) / 2 * Math.max(Math.abs(proj(g.ux, g.uy).x), .4))) { ok = true; break; } }   // keep street names off the lamp badges
-    if (!ok) continue;
-    done.add(g.name); let a = Math.atan2(g.uy, g.ux); if (a > Math.PI / 2) a -= Math.PI; if (a < -Math.PI / 2) a += Math.PI;
-    c.save(); c.translate(mx, my); c.rotate(a); c.fillStyle = "rgba(236,230,214,.62)"; c.fillText(g.name, 0, 4); c.restore();
-  }
+  mapNames(c, "rgba(236,230,214,.62)");
   // generator and service depot (same look as the invented quarter, moved to a free lot)
   c.save(); c.translate(GOFF.x, GOFF.y);
   if (!ISO) { c.fillStyle = "rgba(0,0,0,.35)"; c.fillRect(10, 118, 48, 84); c.fillStyle = "#262b35"; c.fillRect(6, 194, 46, 5); }
@@ -724,7 +730,7 @@ function freeSpot(p) {   // any sidewalk spot next to a street, or inside the pa
 }
 function setSlotPos(s, x, y) { s.x = x; s.y = y; if (s.axis === "y") s.ry = y; if (s.axis === "x") s.rx = x; if (s.axis === "s" && MSEG[s.sg]) { const o = segD(x, y, MSEG[s.sg]); s.rx = o.x; s.ry = o.y; } }
 function resetGame() {
-  Object.assign(S, DEFAULTS()); copCar = null; slots.length = BASE_N; tmp = null; for (const s of slots) { s.lamp = null; s.job = null; setSlotPos(s, s.bx, s.by); }
+  Object.assign(S, DEFAULTS()); copCar = null; snowReset(); slots.length = BASE_N; tmp = null; for (const s of slots) { s.lamp = null; s.job = null; setSlotPos(s, s.bx, s.by); }
   for (const h of houses) { h.sat = .5; h.glow = 0; h.gr = 0; }
   vans = []; hoods = []; jobs = []; traffic = []; peds = []; parts = []; rocks = []; floats = []; flashes = []; refls = []; zones = []; thieves = []; for (const c of CARS) c.gone = false;
   addVan(); startLamps();
@@ -736,7 +742,7 @@ let NOSAVE = false;   // set when this town was just parked, so a reload cannot 
 function save() {
   if (!S.started || NOSAVE) return;
   try {
-    const keys = ["ads","money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","xmas","deco","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","cop","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT","nar","gala","galaCd","ug","spic","spicCd"];
+    const keys = ["ads","money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","xmas","deco","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","cop","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT","nar","gala","galaCd","ug","spic","spicCd","snow","plow"]; S.snow.c = snowSave();
     const d = {v:3, at:Date.now(), zones, dyn:slots.slice(BASE_N).filter(s => s !== tmp).map(s => ({x:s.bx, y:s.by, rx:s.rx, ry:s.ry, axis:s.axis, sg:s.sg, side:s.side})), S:Object.fromEntries(keys.map(k => [k, S[k]])), vans:svcN(),
       lamps:slots.filter(s => s.lamp).map(s => ({id:s.id, x:s.x, y:s.y, m:s.lamp.m.id, life:s.lamp.life, hp:s.lamp.hp, state:s.lamp.state, order:s.lamp.order, sensor:!!s.lamp.sensor, glass:!!s.lamp.glass})),
       jobs:jobs.map(j => ({id:j.slot.id, type:j.type, m:j.m.id, wb:!!j.wb})), sat:houses.map(h => Math.round(h.sat * 100)), gr:houses.map(h => h.gr || 0)};
@@ -791,7 +797,7 @@ function load(d) {
     zones = (d.zones || []).filter(z => z && isFinite(z.x)).map(z => ({...z}));
     (d.sat || []).forEach((v, i) => { if (houses[i]) houses[i].sat = (v || 0) / 100; }); (d.gr || []).forEach((v, i) => { if (houses[i]) houses[i].gr = Math.max(0, Math.min(GR_TOP, v | 0)); });
     S.ads = Array.isArray(S.ads) ? S.ads.filter(a => a && adOf(a.k) && houses[a.h]) : []; if (!S.inv || typeof S.inv !== "object") S.inv = {}; if (!S.firm || typeof S.firm !== "object") S.firm = {}; if (!S.deals || typeof S.deals !== "object") S.deals = {}; if (!S.cc || typeof S.cc !== "object") S.cc = {}; if (!S.firmUp || typeof S.firmUp !== "object") S.firmUp = {}; for (const k of ["firmHouse", "rivals", "rivalHouse"]) if (!S[k] || typeof S[k] !== "object") S[k] = {}; if (S.rival && !RIVALS.some(R => R.id === S.rival.id)) S.rival = null; for (const a in S.mgr || {}) S.mgr[a] = Math.max(1, Math.min(MGR_MAX, +S.mgr[a] || 1));
-    S.nar = narLoad(d.S.nar); narVans(); S.gala = galaLoad(d.S.gala); S.ug = ugLoad(d.S.ug); S.spic = spicLoad(d.S.spic);
+    S.nar = narLoad(d.S.nar); narVans(); S.gala = galaLoad(d.S.gala); S.ug = ugLoad(d.S.ug); S.spic = spicLoad(d.S.spic); S.snow = snowLoad(d.S.snow);
     S.deco = d.S.deco && typeof d.S.deco === "object" ? {...d.S.deco} : decoOld();
     S.dark = S.phase === "night" ? .78 : .12;
     drawBg(); coverKey = "";   // the map picture was drawn before the save was read: bought zones (Industrija, Šetalište) and the old quarter must show
@@ -1337,14 +1343,17 @@ function patrolTick(P, dt) {
     else { P.reT -= dt; if (P.reT <= 0) { P.reT = .8; const q = streetAt(t); P.at = dist(q, P) < 8; P.path = P.at ? [] : smoothRoute(P, streetRoute(P, {x:q.x, y:q.y})); } }   // he keeps moving: look again every moment
   }
   // the driving: along its smoothed route, the nose always the way it goes (a sharp turn: it turns first, almost on the spot)
-  let st = (P.cop ? P.chase ? COP.chase : COP.speed : PATROL.speed) * dt * (P.tf ?? 1) * (P.path.length && P.path[0].sl ? P.path[0].sl * .8 : 1);
+  rollP(P, (P.cop ? P.chase ? COP.chase : COP.speed : PATROL.speed) * snowK(P.x, P.y, P.ang) * (P.path.length && P.path[0].sl ? P.path[0].sl * .8 : 1), dt);
+  if (P.chase && !P.path.length) P.reT = 0;
+}
+function rollP(P, v, dt) {   // v units per second along P.path; used by the police and the snow plough
+  let st = v * dt * (P.tf ?? 1);
   if (P.path.length) { const q = P.path[0], dd = wrapA(Math.atan2(q.y - P.y, q.x - P.x) - P.ang); if (Math.hypot(q.x - P.x, q.y - P.y) > 2 && Math.abs(dd) > 1.2) { P.ang = wrapA(P.ang + Math.sign(dd) * Math.min(Math.abs(dd), PATROL_TURN * dt)); st = 0; } }
   while (st > 0 && P.path.length) {
     const q = P.path[0], dx = q.x - P.x, dy = q.y - P.y, d = Math.hypot(dx, dy);
     if (d > .01) P.ang = Math.atan2(dy, dx);
     if (d <= st) { P.x = q.x; P.y = q.y; P.path.shift(); st -= d; } else { P.x += dx / d * st; P.y += dy / d * st; st = 0; }
   }
-  if (P.chase && !P.path.length) P.reT = 0;
 }
 function chaseEnd(P) {
   P.chase = null; P.at = false;
@@ -1705,7 +1714,7 @@ $("upVan").onclick = () => { const c = VAN_COST[svcN() - 1]; if (c && S.money >=
 $("upNarVan").onclick = narVanBuy;
 $("upSpeed").onclick = () => { const c = SPEED_COST[S.speedLv]; if (c && S.money >= c) { S.money -= c; S.led.buy += c; S.speedLv++; msg(Tx("Majstori su brži i bolje opremljeni.")); save(); } };
 $("upPatrol").onclick = () => startPatrol();
-$("upCop").onclick = buyCop;
+$("upCop").onclick = buyCop; $("upPlow").onclick = buyPlow;
 $("upFixAll").onclick = () => fixAll();
 $("upCrane").onclick = () => { if (!S.crane && S.money >= CRANE_COST) { S.money -= CRANE_COST; S.led.buy += CRANE_COST; S.crane = true; SFX.buy(); msg(Tx("Dizalica sa korpom: ulični stubovi se montiraju duplo brže.")); save(); } };
 $("upArmor").onclick = () => { if (!S.armor && S.money >= ARMOR_COST) { S.money -= ARMOR_COST; S.led.buy += ARMOR_COST; S.armor = true; SFX.buy(); msg(Tx("Oklopni kombi: majstori rade i dok huligani bacaju kamenice.")); save(); } };
@@ -2728,7 +2737,7 @@ let hiddenAt = 0;
 document.addEventListener("visibilitychange", () => { if (document.hidden) { hiddenAt = Date.now(); save(); if (S.started && !S.paused) $("btnPause").click(); } else if (hiddenAt && S.started) { const t = hiddenAt; hiddenAt = 0; awayReport(t); } });
 window.addEventListener("pagehide", save);
 
-const UP_ICO = {upCrane:"crane", upArmor:"armor", upInd:"factory", upCen:"center", upHeat:"heat", upFixAll:"fixall", upSensor:"sensor", upGlass:"glass", upDispatch:"dispatch", upSvcBulb:"fixall", upMgr:"wrench", upAds:"bolt", upMarket:"center", upContract:"tender", upPbox:"bolt", upHomes:"plot", upProj:"sun", upLoan:"bank", upTender:"tender", upGen:"gen", upTrafo:"bolt", upSolar:"sun", upXmas:"star", upUps:"ups", upGuard:"armor", upCop:"armor", upGenFix:"wrench", upVan:"van", upNarVan:"van", upSpeed:"van", upPlot:"plot"};
+const UP_ICO = {upCrane:"crane", upArmor:"armor", upInd:"factory", upCen:"center", upHeat:"heat", upFixAll:"fixall", upSensor:"sensor", upGlass:"glass", upDispatch:"dispatch", upSvcBulb:"fixall", upMgr:"wrench", upAds:"bolt", upMarket:"center", upContract:"tender", upPbox:"bolt", upHomes:"plot", upProj:"sun", upLoan:"bank", upTender:"tender", upGen:"gen", upTrafo:"bolt", upSolar:"sun", upXmas:"star", upUps:"ups", upGuard:"armor", upCop:"armor", upPlow:"van", upGenFix:"wrench", upVan:"van", upNarVan:"van", upSpeed:"van", upPlot:"plot"};
 const setH = (el, h) => { if (el._h !== h) { el._h = h; el.innerHTML = h; } };   // rewrite a button only when its text changes: a rewrite in the middle of a tap swallowed the click on the phone
 const fmtK = v => v >= 1e6 ? +(v / 1e6).toFixed(2) + "M" : v >= 1e4 ? +(v / 1e3).toFixed(1) + "k" : v;
 function setUp(el, title, desc, cost) {
@@ -2863,6 +2872,7 @@ function updateUI() {
     if (lock) { const t = "🔒 " + Tx`Nivo firme ${V.lv}`, q = e.querySelector("span:last-child"); if (q.textContent !== t) q.textContent = t; } }
   setUp($("upSpeed"), Tx("Brža vozila i majstori"), Tx`Brzina ${Math.round(SPEED_MULT[S.speedLv] * 100)}% · plata +10 $ po zori · sad plate ${wageOf()} $`, SPEED_COST[S.speedLv]);
   setUp($("upCop"), Tx("Lokalna policija"), S.cop ? Tx`Obilazi kvart danju i noću · plata ${COP.wage} $ po zori` : Tx`Kola stalno obilaze kvart, teraju huligane i jure lopove u blizini · plata ${COP.wage} $ po zori`, S.cop ? null : COP.cost); $("upCop").hidden = !S.cop && S.night < 2;
+  $("upPlow").hidden = !S.plow && !snowOn() && !snowing(); setUp($("upPlow"), Tx("Čistač snega"), S.plow ? Tx`Čisti kad padne sneg · plata ${PLOW.wage} $ po zori, samo dok ima snega` : Tx`Čisti ulice: gde prođe, vozila idu brže, a grad plaća do ${PLOW.pay} $ po zori`, S.plow ? null : PLOW.cost); if (S.plow) $("upPlow").querySelector("span:last-child").textContent = Tx("Kupljeno");
   if (S.cop) $("upCop").querySelector("span:last-child").textContent = Tx("Kupljeno");
   { const e = $("upPatrol"), busy = S.patrol || S.calm > 0;
     setH(e, Tx`<b>${svgI(SHOP_ICO.van, "svg-ico up-ico")}Patrola</b><span>${S.patrol ? Tx("Obilazi kvart…") : S.calm > 0 ? Tx`Kvart je miran još ${Math.ceil(S.calm)} s` : S.phase !== "night" ? Tx("Izlazi samo noću") : Tx("Obiđe kvart, pa 30 s nema huligana")}</span><span><em>${PATROL.cost} $</em></span>`);
@@ -2933,7 +2943,7 @@ function step(dt) {
   S.moodHappy = mh; S.moodSad = ms;
   // day / night
   S.phaseT -= dt;
-  S.dark += ((S.phase === "night" ? .78 : .12) - S.dark) * Math.min(1, dt * .9);
+  S.dark += ((S.phase === "night" ? .78 : .12 - .09 * S.snow.lv) - S.dark) * Math.min(1, dt * .9);
   if (S.phaseT <= 0 && dt > 0) {
     if (S.phase === "night") {
       S.phase = "day"; S.phaseT = SEASON().day; reqDawn(); recSet(r => { r.nights++; r.rep = Math.max(r.rep, Math.round(S.rep)); r.cover = Math.max(r.cover, Math.floor(S.cover * 100)); });
@@ -2956,7 +2966,7 @@ function step(dt) {
       if (S.big) { S.big = false;
         if (S.bigBroke <= 5) { const bonus = Math.round(Math.max(150, .5 * (S.led.pay || 0)) / 10) * 10; S.money += bonus; S.led.bounty += bonus; recSet(r => { r.big = (r.big || 0) + 1; }); bigLine = Tx` Preživeo si Veliku noć: +${bonus} $!`; SFX.win(); dawnCol.push("star"); }
         else bigLine = Tx` Velika noć: razbijeno ${S.bigBroke} lampi, bez nagrade.`; }
-      const evLine = evDawn(), galaL = galaDawn(); S.nextEv = S.gala && S.gala.at === S.night + 1 ? "" : evPick(S.night + 1);
+      const snowP = snowDawn(), evLine = evDawn(), galaL = galaDawn(); S.nextEv = S.gala && S.gala.at === S.night + 1 ? "" : evPick(S.night + 1);
       const grD = growDawn(), invLine = invDawn(), adLine = adDawn(), dealLine = dealDawn();
       if (MAP) { const ai = autoIncome(); if (ai) { const up = Math.round(ai * Math.min(.5, .1 + .06 * BL) + (Math.random() < .2 ? ai * .4 : 0)); S.money += ai - up; S.led.auto = ai - up; S.autoUp = up; } }
       const L = S.led, r = v => Math.round(v);
@@ -2971,7 +2981,7 @@ function step(dt) {
       refls = []; S.patrol = null; S.calm = 0;
       SFX.dawn(); msg(Tx`Svanulo! Noć ${S.night} je prošla. Ukupno ${net >= 0 ? "+" : ""}${net} $.`);
       S.dawn = {st:{lit:S.nst && S.nst.t > 0 ? nightLit() : null, scared:S.nst ? S.nst.scared : 0, caught:S.nst ? S.nst.caught : 0, smashed:S.nst ? S.nst.smashed : 0, mis:misD}, night:S.night, net, day:Math.round(S.dayRate * SEASON().day), rows:[[Tx("Stanari"), L.pay], [Tx("Nagrade"), L.bounty], [Tx("Automatizovani kvartovi (posle održavanja)"), L.auto || 0], [Tx("Ulaganja"), L.inv || 0], [Tx("Firme"), L.firm || 0], [Tx("Svetleće reklame"), L.adv || 0], [Tx("Narudžbine"), L.nar || 0], [MAP ? Tx("Trafika, stajalište i mesta") : Tx("Trafika i stajalište"), L.obj], [stars() >= 5 ? Tx("Grad i tenderi") : Tx("Tender (avans / penal)"), L.ten || 0], [S.tariff > 1 ? Tx("Struja (skupa tarifa)") : Tx("Struja"), -L.fuel], [Tx("Kupovina i popravke"), -L.buy], [Tx("Plate radnika"), -(L.wage || 0)], [Tx("Lopovi"), -(L.theft || 0)], [Tx("Kazna misije"), -(L.mis || 0)]].filter(r => Math.round(r[1]) !== 0),
-        notes:[grD, invLine, adLine, dealLine, PRES.pts ? Tx`Prestiž ${PRES.n}: stanari plaćaju +${presPct()}%.` : "", S.nst && S.nst.smashed ? Tx`Huligani su razbili lampi: ${S.nst.smashed}.` : "", bigLine, evLine, galaL, S.reqLine || "", S.nextEv ? Tx`Sledeće noći: ${EV_NAME[S.nextEv]}!` : "", tenLine, loanLine, S.trafficPay0 ? Tx` Putarina +${S.trafficPay0} $.` : "", Tx` Reputacija ${starStr(stars())} ${S.rep}/100 (${repD >= 0 ? "+" : ""}${repD}).`, (n => n ? Tx`Lampi ispod 20% veka: ${n}. Zameni ih danju, upola je cene.` : "")(slots.filter(s => s.lamp && s.lamp.state === "ok" && wearLv(s.lamp) >= 2).length), (S.night + 1) % 5 === 0 ? Tx(" Sledeća noć je VELIKA NOĆ!") : ""].map(t => t.trim()).filter(Boolean)};
+        notes:[snowP ? Tx`Očišćene ulice: grad ti je platio +${snowP} $.` : "", grD, invLine, adLine, dealLine, PRES.pts ? Tx`Prestiž ${PRES.n}: stanari plaćaju +${presPct()}%.` : "", S.nst && S.nst.smashed ? Tx`Huligani su razbili lampi: ${S.nst.smashed}.` : "", bigLine, evLine, galaL, S.reqLine || "", S.nextEv ? Tx`Sledeće noći: ${EV_NAME[S.nextEv]}!` : "", tenLine, loanLine, S.trafficPay0 ? Tx` Putarina +${S.trafficPay0} $.` : "", Tx` Reputacija ${starStr(stars())} ${S.rep}/100 (${repD >= 0 ? "+" : ""}${repD}).`, (n => n ? Tx`Lampi ispod 20% veka: ${n}. Zameni ih danju, upola je cene.` : "")(slots.filter(s => s.lamp && s.lamp.state === "ok" && wearLv(s.lamp) >= 2).length), (S.night + 1) % 5 === 0 ? Tx(" Sledeća noć je VELIKA NOĆ!") : ""].map(t => t.trim()).filter(Boolean)};
       dawnExtra(net);
       dailyInc("night"); { const dd = dailyGet(), nd = dd.tasks.filter(t => t.done).length; if (nd < dd.tasks.length) S.dawn.notes.push(Tx`Dnevni zadaci: gotovo ${nd} od ${dd.tasks.length}.`); }
       showDawn(); S.weather = ""; S.tariff = 1;
@@ -2989,6 +2999,7 @@ function step(dt) {
       S.tariff = S.night >= 2 && Math.random() < .25 ? TARIFF : 1;
       if (S.tariff > 1) { S.banner.sub += " " + Tx("Skupa struja +40%") + "."; if (!S.tips.tariff) { S.tips.tariff = 1; S.banner.sub += " " + Tx("Večeras je struja za generator skuplja, pa je zarada manja."); } }
       { const se = SEASON(); S.weather = ""; if (S.night >= 2) { let r = Math.random(); for (const k in se.wx) { if ((k === "storm" || k === "fog") && S.night < 3) continue; if (r < se.wx[k]) { S.weather = k; break; } r -= se.wx[k]; } } S.stormT = rnd(6, 10);
+        { const was = S.snow.left; if (S.night >= 2 && snowNight(S.weather === "snow")) { S.weather = "snow"; if (!was) S.banner.sub += " " + Tx`Sneg će padati ${SNOW.days} dana: ulice polako postaju bele, a vozila sve sporija.`; } else if (S.weather === "snow") S.weather = ""; }
         if (S.night === 1 || !S.tips["season_" + se.id]) { S.tips["season_" + se.id] = 1; S.banner.sub += " " + Tx`${se.ico} ${se.name}: noć traje ${se.night} s, dan ${se.day} s.`; }
         if (S.weather) { S.banner.sub += " " + WX_LABEL() + ". " + Tx("Sijalice se po ovakvom vremenu brže troše."); if (!S.tips[S.weather]) { S.tips[S.weather] = 1; if (S.weather === "fog") S.banner.sub += " " + Tx("U magli lopova duže držiš na svetlu dok ga ne uhvatiš."); } } }
       S.mission = newMission(); if (S.mission) { S.banner.sub += " " + misText(S.mission); S.msgT = 0; }
@@ -3043,7 +3054,7 @@ function step(dt) {
     S.inc = pay - fuel;
   } else { const k = rushK(); S.inc = S.dayRate * k; S.money += S.dayRate * k * dt; S.led.pay += S.dayRate * k * dt; rushGot(S.dayRate * k * dt, k); }
   // jobs & vans
-  const spd = 92 * SPEED_MULT[S.speedLv] * (S.phase === "day" ? 1.2 : 1) * (S.phase === "night" && S.weather === "snow" ? .8 : 1);   // a bit faster than traffic, not flying past it
+  const spd = 92 * SPEED_MULT[S.speedLv] * (S.phase === "day" ? 1.2 : 1);   // a bit faster than traffic, not flying past it
   keepDistance(dt);   // every vehicle brakes behind the one in front, cars pull aside for the service van and the patrol
   for (const v of vans) {
     narVanTick(v, dt);
@@ -3055,7 +3066,7 @@ function step(dt) {
       } else if (v.state !== "home" && v.state !== "return") { v.path = vanBack(v); v.state = "return"; }
     }
     if (v.state === "drive" || v.state === "return") {
-      let st = spd * dt * (v.tf ?? 1) * (v.path.length && v.path[0].sl || 1);
+      let st = spd * snowK(v.x, v.y, v.ang || 0) * dt * (v.tf ?? 1) * (v.path.length && v.path[0].sl || 1);
       if (v.path.length && v.va != null && !v.path[0].rev) { const q = v.path[0], d = Math.atan2(q.y - v.y, q.x - v.x) - v.va; const dd = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.hypot(q.x - v.x, q.y - v.y) > 2 && Math.abs(dd) > 1.2) { st = 0; v.ang = v.va + dd; v.va += Math.sign(dd) * Math.min(Math.abs(dd), 4 * dt); } }   // a sharp turn (leaving the depot, U-turn): turn on the spot first, don't spin while driving. It turns here in the simulation (it used to wait for the drawing, and a van whose heading never changed stood still forever)
       while (st > 0 && v.path.length) {
         const q = v.path[0], dx = q.x - v.x, dy = q.y - v.y, d = Math.hypot(dx, dy);
@@ -3081,7 +3092,7 @@ function step(dt) {
       }
     }
   }
-  copTick(dt);
+  copTick(dt); snowTick(dt);
   if (S.patrol) patrolTick(S.patrol, dt);
   if (S.patrol) {
     const P = S.patrol;
@@ -3131,6 +3142,149 @@ function step(dt) {
 }
 
 
+// ---------- Snow: falls for several days, slowly whitens the town, and the snow plough clears it street by street ----------
+// S.snow = {left: days of snowfall still to come, lv: how deep it is (0..1), n: snowfalls so far, cd: no new one before this night, c: saved cleared lanes}
+// Every street is cut into cells 10 long; cl[0] is the lane along the street's direction, cl[1] the other one: 1 = just cleared, 0 = buried again.
+const SNOW = {days:4, full:2.2, melt:200, refill:210, slow:.45, cell:10};   // full: after this many days it is at its deepest; refill, melt: seconds
+const PLOW = {cost:180, wage:10, speed:58, pay:40};   // pay: from the city at dawn when every street is clean
+const snowing = () => S.snow.left > 0;
+const snowOn = () => S.snow.lv > .04;
+function snowCells() {   // streets as pieces between crossings (SNG) and their cells (SNC), made once, the first time there is snow
+  if (SNC) return SNC;
+  SNC = []; SNG = [];
+  const add = (ax, ay, bx, by, w, ok) => { const len = Math.hypot(bx - ax, by - ay); if (len < 1) return; const g = {ax, ay, bx, by, ux:(bx - ax) / len, uy:(by - ay) / len, len, w, ok, cells:[]}, n = Math.max(1, Math.round(len / SNOW.cell)); SNG.push(g);
+    for (let i = 0; i < n; i++) { const t = (i + .5) * len / n, c = {x:ax + g.ux * t, y:ay + g.uy * t, g, hl:len / n / 2, cl:[0, 0]}; if (c.x < -40 || c.x > W + 40 || c.y < -40 || c.y > H + 40) continue; g.cells.push(c); SNC.push(c); } };
+  if (MAP) for (const g of MSEG) add(g.ax, g.ay, g.bx, g.by, g.w, g.ok && g.cl >= 1);
+  else { const cut = (a, max) => [0, ...a, max];
+    for (const x of VS) cut(HS_ALL, H).forEach((y, i, a) => i && add(x, a[i - 1], x, y, ST, true));
+    for (const y of HS_ALL) cut(VS, W).forEach((x, i, a) => i && add(a[i - 1], y, x, y, ST, true)); }
+  const s = S.snow.c; if (typeof s === "string" && s.length === SNC.length * 2) SNC.forEach((c, i) => { c.cl[0] = (+s[2 * i] || 0) / 9; c.cl[1] = (+s[2 * i + 1] || 0) / 9; });
+  SNB = new Map(); const q = 20; for (const c of SNC) { const k = Math.floor(c.x / q) + "," + Math.floor(c.y / q); (SNB.get(k) || SNB.set(k, []).get(k)).push(c); }
+  return SNC;
+}
+function snowNear(x, y, R, fn) { snowCells(); const q = 20; for (let i = Math.floor((x - R) / q); i <= Math.floor((x + R) / q); i++) for (let j = Math.floor((y - R) / q); j <= Math.floor((y + R) / q); j++) for (const c of SNB.get(i + "," + j) || []) { const d = Math.hypot(c.x - x, c.y - y); if (d < R) fn(c, d); } }
+function snowAt(x, y, a) {   // how much snow lies in the lane here, for someone heading a: 0..1
+  if (!snowOn()) return 0;
+  const ca = Math.cos(a), sa = Math.sin(a); let b = null, bd = 1e9; snowNear(x, y, 26, (c, d) => { const dot = ca * c.g.ux + sa * c.g.uy, e = d + (1 - Math.abs(dot)) * 14; if (e < bd) { bd = e; b = c.cl[dot >= 0 ? 0 : 1]; } });
+  return S.snow.lv * (1 - (b || 0));
+}
+const snowK = (x, y, a) => snowOn() ? 1 - SNOW.slow * snowAt(x, y, a) : 1;   // speed: slow through the snow, full speed where the plough has been
+const snowSave = () => SNC && snowOn() ? SNC.map(c => "" + Math.round(c.cl[0] * 9) + Math.round(c.cl[1] * 9)).join("") : "";
+const snowLoad = o => { const n = (v, a, b) => Math.max(a, Math.min(b, +v || 0)); return {left:n(o && o.left, 0, 9), lv:n(o && o.lv, 0, 1), n:n(o && o.n, 0, 1e6), cd:n(o && o.cd, 0, 1e9), c:o && typeof o.c === "string" ? o.c : ""}; };
+function snowClean() {   // share of the quarter's lanes that are clean, 0..1
+  let a = 0, n = 0; for (const c of snowCells()) if (c.g.ok && c.y < boundY() && c.y > 0 && c.x > 0 && c.x < W) { a += c.cl[0] + c.cl[1]; n += 2; } return n ? a / n : 0; }
+function snowNight(rolled) {   // at nightfall: does a snowfall start, go on or end? true = it snows tonight
+  const N = S.snow;
+  if (N.left > 0) return true;
+  if (SEASON().id !== "winter" || S.night < N.cd || S.nextEv === "storm" || (N.n && !rolled)) return false;   // the first snow of the game comes for sure, later ones by chance
+  N.left = SNOW.days; N.n++; return true;
+}
+function snowDawn() {   // one more night of it has passed; the city pays for clean streets
+  const N = S.snow; if (N.left > 0 && --N.left <= 0) { N.left = 0; N.cd = S.night + 4; }
+  if (!S.plow || N.lv < .3) return 0;
+  const p = Math.round(PLOW.pay * snowClean()); S.money += p; S.led.bounty += p; return p;
+}
+function snowTick(dt) {
+  const N = S.snow; if (!dt) return;
+  if (N.left > 0) N.lv = Math.min(1, N.lv + dt / (SNOW.full * (SEASON().night + SEASON().day)));
+  else if (N.lv > 0) { N.lv = Math.max(0, N.lv - dt / SNOW.melt); if (!N.lv) { N.c = ""; if (SNC) for (const c of SNC) c.cl[0] = c.cl[1] = 0; snowV++; } }
+  if (snowOn() && N.left > 0) for (const c of snowCells()) for (const k of [0, 1]) if (c.cl[k] > 0) c.cl[k] = Math.max(0, c.cl[k] - dt / SNOW.refill);   // fresh snow covers the cleared trail again
+  plowTick(dt);
+}
+// The plough: it always takes the most snowed-up lane worth the drive, goes down it in its own lane and leaves it clean behind.
+function plowLeg(P) {
+  snowCells(); let best = null, bs = 0;
+  const top = boundY() - 14, seen = [];
+  for (const g of SNG) { if (!g.ok || !g.cells.length) continue;
+    for (const k of [0, 1]) {
+      let d = 0, n = 0, len = 0; for (const c of g.cells) if (c.x > 8 && c.x < W - 8 && c.y > 8 && c.y < top) { d += 1 - c.cl[k]; n++; len += 2 * c.hl; } if (!n || d / n < .12) continue;
+      const at = t => ({x:g.ax + g.ux * t, y:g.ay + g.uy * t});
+      let t0 = 1e9, t1 = -1e9; for (const c of g.cells) if (c.x > 8 && c.x < W - 8 && c.y > 8 && c.y < top) { const t = (c.x - g.ax) * g.ux + (c.y - g.ay) * g.uy; t0 = Math.min(t0, t - c.hl); t1 = Math.max(t1, t + c.hl); }
+      const A = at(k ? t1 : t0), E = at(k ? t0 : t1), s = k ? -1 : 1, far = Math.abs(A.x - P.x) + Math.abs(A.y - P.y), dr = Math.cos(P.ang) * g.ux * s + Math.sin(P.ang) * g.uy * s;
+      seen.push([d / n * len / (len + far * 1.3 + 25 * (1 - dr)) * Math.min(1, d / n * 2), A, E]); } }
+  for (const q of seen) if (q[0] > bs) { bs = q[0]; best = q; }
+  if (!best) return [];
+  const r = streetRoute(P, best[1]); return smoothRoute(P, [...r, best[2]]);
+}
+function plowTick(dt) {
+  if (!S.plow || !snowOn() && !plow) { plow = null; return; }
+  const P = plow || (plow = {x:DEPOT.x, y:DEPOT.y, ang:-Math.PI / 2, path:[], dz:LANE_(), sharp:true, sp:0});
+  if (!snowOn() && !P.home1) { P.home1 = true; P.path = smoothRoute(P, streetRoute(P, {x:DEPOT.x, y:DEPOT.y})); }   // the streets are dry: back to the depot
+  if (snowOn()) P.home1 = false;
+  if (!P.path.length) { if (P.home1) { plow = null; return; } P.wait = (P.wait || 0) - dt; if (P.wait <= 0) { P.path = plowLeg(P); P.wait = P.path.length ? 0 : 1; } }
+  rollP(P, PLOW.speed * (P.path.length && P.path[0].sl ? P.path[0].sl * .8 + .2 : 1), dt);
+  if (!P.path.length || !snowOn()) return;
+  const ca = Math.cos(P.ang), sa = Math.sin(P.ang), bx = P.x + ca * 8, by = P.y + sa * 8; let hit = 0;
+  snowNear(bx, by, 11, c => { const dot = ca * c.g.ux + sa * c.g.uy; if (Math.abs(dot) < .6) return; for (const k of c.g.w < 20 ? [0, 1] : [dot > 0 ? 0 : 1]) { if (c.cl[k] < .9) hit++; c.cl[k] = 1; } });
+  if (hit && S.snow.lv > .15) { const o = vOff(P), L = vHL("plow"); for (let i = 0; i < 3; i++) { const v = rnd(18, 42); parts.push({x:o.x + ca * L - sa * 7, y:o.y + sa * L + ca * 7, vx:-sa * v + ca * 12, vy:ca * v + sa * 12, t:0, life:rnd(.3, .6), col:"#f4f8ff", sz:rnd(1.2, 2.8)}); } }   // the blade throws the snow to the kerb
+}
+function buyPlow() {
+  if (S.plow || S.money < PLOW.cost) return;
+  S.money -= PLOW.cost; S.led.buy += PLOW.cost; S.plow = true; SFX.buy();
+  banner(Tx("Čistač snega je stigao"), Tx("Čisti ulicu po ulicu. Po očišćenom tragu sva vozila idu brže, a grad svake zore plaća za čiste ulice.")); save();
+}
+// The picture of the snow: sgA = ground and streets without the cleared trails, sgB = the same with the trails wiped out, sgR = snow on roofs and trees.
+// Same view as the map picture, at half the pixels on sharp phone screens (snow is soft, and this saves graphics memory). Made only while there is snow.
+const sgA = document.createElement("canvas"), sgB = document.createElement("canvas"), sgR = document.createElement("canvas"), gA = sgA.getContext("2d"), gB = sgB.getContext("2d"), gR = sgR.getContext("2d"); upright(gA);
+for (const c of [sgA, sgB, sgR]) c.width = c.height = 1;
+let TREES = [], sgKey = "", sgT = 0, sgK = 1;
+function snowVT(c) { const k = sc * bgV.z * sgK; c.setTransform(k * B[0], k * B[1], k * B[2], k * B[3], -bgV.x * k + cv.width * BGM * sgK, -bgV.y * k + cv.height * BGM * sgK); }
+function snowPaint() {   // after every new map picture
+  sgK = (window.devicePixelRatio || 1) > 1 ? .5 : 1; const w = Math.ceil(bg.width * sgK), h = Math.ceil(bg.height * sgK);
+  for (const c of [sgA, sgB, sgR]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const a = gA, r = gR; for (const c of [a, r]) { c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "source-over"; c.clearRect(0, 0, w, h); }
+  a.fillStyle = "rgba(226,234,246,.8)"; a.fillRect(0, 0, w, h); snowVT(a); snowVT(r);   // gardens and parks: the grass shows through a little
+  a.lineCap = MAP ? "round" : "butt"; a.lineJoin = "round"; const roads = (grow, col) => { a.strokeStyle = col;
+    if (MAP) for (const [cl, , ids] of MAP.roads) { a.lineWidth = STW[cl] + grow; a.beginPath(); ids.forEach((i, k) => k ? a.lineTo(MN[i].x, MN[i].y) : a.moveTo(MN[i].x, MN[i].y)); a.stroke(); }
+    else { a.lineWidth = ST + grow; a.beginPath(); for (const x of VS) { a.moveTo(x, 0); a.lineTo(x, H); } for (const y of HS_ALL) { a.moveTo(0, y); a.lineTo(W, y); } a.stroke(); } };
+  roads(6, "#b4c1d6"); roads(0, "#f3f7fd");   // the kerb stays visible as a soft blue line
+  a.globalCompositeOperation = r.globalCompositeOperation = "destination-out"; a.fillStyle = a.strokeStyle = "#000";
+  if (MAP) { if (MAP.river) { polyPath(a, MAP.river); a.fill(); } for (const f of MAP.water) { a.lineWidth = 10; a.beginPath(); a.moveTo(f[0], f[1]); for (let i = 2; i < f.length; i += 2) a.lineTo(f[i], f[i + 1]); if (TOWN && f.length > 6 && f[0] === f[f.length - 2] && f[1] === f[f.length - 1]) a.fill(); a.stroke(); } }
+  else { a.beginPath(); a.ellipse(PARK[0] + PARK[2] / 2, PARK[1] + PARK[3] / 2, 22, 14, 0, 0, 6.28); a.fill(); }
+  for (const [x, y, tr] of TREES) { const q = tr * .95, ht = q * 1.6; uprightAt(a, x, y, () => { a.beginPath(); a.arc(x, y - ht, q, 0, 6.28); a.fill(); a.fillRect(x - q * .13, y - ht, q * .26, ht); });
+    r.globalCompositeOperation = "source-over"; uprightAt(r, x, y, () => { r.fillStyle = "rgba(236,242,250,.9)"; r.beginPath(); r.arc(x, y - ht, q * .97, 3.5, 5.95); r.quadraticCurveTo(x, y - ht - q * .1, x - q * .9, y - ht - q * .35); r.fill(); }); }
+  // buildings, back to front: cut out of the ground snow; on the roof layer every building first hides what is behind it, then gets its own white roof
+  const body = (c, f, z) => { const o = up(z), n = f.length / 2; c.fillStyle = "#000"; for (const q of [0, 1]) { c.save(); if (q) c.translate(o.x, o.y); polyPath(c, f); c.fill(); c.restore(); }
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n, ax = f[2 * i], ay = f[2 * i + 1], bx = f[2 * j], by = f[2 * j + 1]; c.beginPath(); c.moveTo(ax, ay); c.lineTo(bx, by); c.lineTo(bx + o.x, by + o.y); c.lineTo(ax + o.x, ay + o.y); c.closePath(); c.fill(); } };
+  const rect = h => [h.x, h.y, h.x + h.w, h.y, h.x + h.w, h.y + h.h, h.x, h.y + h.h];
+  const list = MAP ? BLD.map(b => ({f:b.f, z:bldZ(b), k:proj(b.x1, b.y1).y})) : houses.filter(h => !(h.fac && !S.zInd)).map(h => ({f:rect(h), z:BZ(h), k:proj(h.x + h.w, h.y + h.h).y}));
+  for (const b of list.sort((p, q) => p.k - q.k)) { body(a, b.f, b.z); r.globalCompositeOperation = "destination-out"; body(r, b.f, b.z);
+    const o = up(b.z); r.globalCompositeOperation = "source-over"; r.save(); r.translate(o.x, o.y); polyPath(r, b.f); r.fillStyle = "rgba(238,244,252,.9)"; r.fill(); r.strokeStyle = "rgba(150,166,190,.8)"; r.lineWidth = .8; r.stroke(); r.restore(); }
+  r.globalCompositeOperation = "destination-out";
+  for (const [x, y, w2, h2, z] of [[GOFF.x + 6, GOFF.y + 112, 46, 82, 0], [GOFF.x + 11, GOFF.y + 122, 36, 38, 27 * (ISO ? 1 : .7)], [DEPR.x, DEPR.y, 66, 112, 0]]) for (const c of [a, r]) body(c, [x, y, x + w2, y, x + w2, y + h2, x, y + h2], z);   // the generator and the service lot are kept clear
+  a.globalCompositeOperation = "source-over"; if (MAP) mapNames(a, "rgba(70,84,112,.8)");   // street names in dark letters, to be read on the white street
+  sgKey = bgV.z + "|" + bgV.x + "|" + bgV.y + "|" + bg.width + "|" + snowV + "|" + S.zInd; sgT = 0;
+}
+function snowTrails() {   // wipe the cleared lanes out of the white streets: what is under them is the dark asphalt of the map picture
+  const c = gB; c.setTransform(1, 0, 0, 1, 0, 0); c.globalCompositeOperation = "copy"; c.drawImage(sgA, 0, 0); c.globalCompositeOperation = "destination-out"; snowVT(c); c.lineCap = "butt";
+  const Q = new Map(); for (const s of snowCells()) for (const k of [0, 1]) { const v = Math.round(s.cl[k] * 8); if (!v) continue; const w = s.g.w, key = v + "|" + w; (Q.get(key) || Q.set(key, []).get(key)).push([s, k ? -1 : 1]); }
+  for (const [key, L] of Q) { const [v, w] = key.split("|").map(Number), lw = w / 2 - 1.5, off = w / 4 - .4; c.strokeStyle = `rgba(0,0,0,${Math.min(.94, v / 8 * 1.05)})`; c.lineWidth = lw; c.beginPath();
+    for (const [s, sd] of L) { const ox = -s.g.uy * off * sd, oy = s.g.ux * off * sd, e = s.hl + .3; c.moveTo(s.x - s.g.ux * e + ox, s.y - s.g.uy * e + oy); c.lineTo(s.x + s.g.ux * e + ox, s.y + s.g.uy * e + oy); } c.stroke(); }
+}
+function drawSnowGround() {   // in render(), right over the map picture
+  if (!snowOn()) { if (sgA.width > 1) { for (const c of [sgA, sgB, sgR]) c.width = c.height = 1; sgKey = ""; } return; }
+  if (sgKey !== bgV.z + "|" + bgV.x + "|" + bgV.y + "|" + bg.width + "|" + snowV + "|" + S.zInd) snowPaint();
+  const now = performance.now(); if (!sgT || now - sgT > (plow ? 120 : 1000)) { sgT = now; snowTrails(); }
+  const k = VZ / bgV.z, ox = (bgV.x - VX) * sc * VZ - cv.width * BGM * k, oy = (bgV.y - VY) * sc * VZ - cv.height * BGM * k;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = Math.min(.96, S.snow.lv * 1.05);
+  for (const c of [sgB, sgR]) ctx.drawImage(c, ox, oy, bg.width * k, bg.height * k);
+  ctx.restore();
+}
+// Winter clothes while there is snow: a puffy longer jacket, a woolly hat with a bobble, a scarf, boots and gloves
+const WIN_HAT = ["#d9483b", "#2f6fb0", "#f0ead8", "#3f8a5a", "#e0a13a", "#7a4f9a"];
+function drawWinterPed(p, sw) {
+  if (p.hat == null) { p.hat = Math.random() * WIN_HAT.length | 0; p.scarf = (p.hat + 1 + (Math.random() * 4 | 0)) % WIN_HAT.length; }
+  const hat = WIN_HAT[p.hat], scarf = WIN_HAT[p.scarf];
+  ctx.fillStyle = "#3a2a20"; ctx.beginPath(); ctx.roundRect(-3 + sw * .9, -2, 2.9, 2.6, .9); ctx.roundRect(.2 - sw * .9, -2, 2.9, 2.6, .9); ctx.fill();   // boots
+  ctx.fillStyle = shade(p.col, .72); ctx.beginPath(); ctx.roundRect(-5.2 - sw * .5, -11.8, 2.5, 6, 1.2); ctx.roundRect(2.7 + sw * .5, -11.8, 2.5, 6, 1.2); ctx.fill();   // thick sleeves
+  ctx.fillStyle = scarf; ctx.beginPath(); ctx.arc(-4 - sw * .5, -5.6, 1.2, 0, 6.28); ctx.arc(4 + sw * .5, -5.6, 1.2, 0, 6.28); ctx.fill();   // gloves
+  ctx.fillStyle = shade(p.col, .9); ctx.beginPath(); ctx.roundRect(-3.9, -12.4, 7.8, 9.2, 2.4); ctx.fill();   // jacket down to the thighs
+  ctx.strokeStyle = "rgba(0,0,0,.22)"; ctx.lineWidth = .5; ctx.beginPath(); for (const y of [-9.4, -6.8]) { ctx.moveTo(-3.7, y); ctx.lineTo(3.7, y); } ctx.stroke();   // quilting
+  ctx.fillStyle = "#f1d3b3"; ctx.beginPath(); ctx.arc(0, -14.6, 2.5, 0, 6.28); ctx.fill();   // head
+  ctx.fillStyle = scarf; ctx.beginPath(); ctx.roundRect(-3, -13, 6, 1.9, .9); ctx.roundRect(1, -12.4, 1.7, 4.2, .6); ctx.fill();   // scarf, one end hanging
+  ctx.fillStyle = hat; ctx.beginPath(); ctx.arc(0, -15.5, 2.8, Math.PI, 0); ctx.fill(); ctx.fillStyle = "#f6f3ea"; ctx.beginPath(); ctx.roundRect(-3, -16, 6, 1.2, .6); ctx.arc(0, -18.7, 1.1, 0, 6.28); ctx.fill();   // hat and bobble
+}
+
 // ---------- Live traffic: cars drive the streets, use high beams in the dark, honk at hooligans ----------
 const CAR_COLS = ["#b8bec7", "#2f4a78", "#7a2e3a", "#4a4f58", "#8c8f94"];   // muted, so the lamps and the van stand out
 const CAR_MIX = {hatch:2, small:2, wagon:2, moto:1.6, taxi:1, police:1, bus:1, truck:1.2, tipper:.7, garbage:.7, ambulance:.8, fire:.6};   // how often each kind drives by
@@ -3161,7 +3315,7 @@ function updateTraffic(dt) {
   for (const c of traffic) {
     const night = S.phase === "night", lit = !night || litAt(c.x, c.y, LIGHT_K);
     c.dark = night && !lit;
-    const sp = c.sp * (c.dark ? .6 : 1) * dt * (c.hold > 0 ? 0 : c.tf ?? 1);
+    const sp = c.sp * (c.dark ? .6 : 1) * snowK(c.x, c.y, c.path ? c.ang : c.vert ? c.dir * Math.PI / 2 : c.dir > 0 ? 0 : Math.PI) * dt * (c.hold > 0 ? 0 : c.tf ?? 1);
     { const t = c.dzT || 0, o = c.dz || 0, go = sp * (c.ov ? .8 : .35), n = o + clamp(t - o, -go, go); c.dz = n; c.yaw = sp > 0 ? Math.atan2(n - o, sp) : 0;   // change lanes only while rolling forward, nose first (no sliding sideways)
       if (c.path) c.lane = LANE_() + n; else if (c.vert) c.x -= c.dir * (n - o); else c.y += c.dir * (n - o); }
     if (c.path) movePath(c, sp); else if (c.vert) c.y += sp * c.dir; else c.x += sp * c.dir;
@@ -3186,10 +3340,10 @@ function updateTraffic(dt) {
 // a jam) is overtaken through the other lane once that lane is clear. Lane changes happen only while rolling, nose first.
 // Only if two are truly stuck for several seconds does one squeeze past.
 const LANE_ = () => MAP ? 6 : 6.5;
-const VSZ = {van:[14, 7], police:[10, 5], truck:[17, 6.5], tipper:[15.5, 6.5], garbage:[16, 6.5], fire:[18, 6.5], ambulance:[12.5, 5.8], moto:[5.6, 2.4], bus:[21, 6.6], small:[8.4, 4.7], wagon:[11, 5.1]};   // half length, half width: drawing and keeping distance both use these
+const VSZ = {van:[14, 7], plow:[17, 7], police:[10, 5], truck:[17, 6.5], tipper:[15.5, 6.5], garbage:[16, 6.5], fire:[18, 6.5], ambulance:[12.5, 5.8], moto:[5.6, 2.4], bus:[21, 6.6], small:[8.4, 4.7], wagon:[11, 5.1]};   // half length, half width: drawing and keeping distance both use these
 let VUID = 0;
 const vOff = o => { const z = o.dz || 0, a = o.ang || 0; return {x:o.x - Math.sin(a) * z, y:o.y + Math.cos(a) * z}; };   // where the van or patrol is drawn: in its lane, right of the route's middle line
-function shiftV(k) { for (const o of [...vans, ...cops()]) if (o.dz) { const a = o.ang || 0; o.x -= k * Math.sin(a) * o.dz; o.y += k * Math.cos(a) * o.dz; } }
+function shiftV(k) { for (const o of [...vans, ...cops(), ...(plow ? [plow] : [])]) if (o.dz) { const a = o.ang || 0; o.x -= k * Math.sin(a) * o.dz; o.y += k * Math.cos(a) * o.dz; } }
 function vDim(kind) { const s = VSZ[kind] || [10, 5], L0 = kind === "van" && S.crane ? 16 : s[0], k = 1.3 * vSize(L0 * 1.3); return [L0 * k, s[1] * k]; }   // half length, half width as drawn
 function vHL(kind) { return vDim(kind)[0]; }
 function pathLeft(o, lim) { let d = 0, p = o; for (const q of o.path || []) { if (q.rev) return 0; d += Math.hypot(q.x - p.x, q.y - p.y); if (d > lim) break; p = q; } return d; }
@@ -3202,6 +3356,7 @@ function keepDistance(dt) {
   for (const c of traffic) add(c, CAR_KIND[c.type] || "car", c.x, c.y, c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI), 1, !(c.hold > 0), true);
   for (const v of vans) if (v.state !== "home" && !(v.al < .5)) { const p = vOff(v); add(v, "van", p.x, p.y, lookA(v), 2, v.state === "drive" || v.state === "return"); }
   for (const P of cops()) { const p = vOff(P); add(P, "police", p.x, p.y, lookA(P), P.cop && !P.chase ? 2 : 3, !P.at && !!P.path.length); }
+  if (plow) { const p = vOff(plow); add(plow, "plow", p.x, p.y, lookA(plow), 2, !!plow.path.length); }
   for (const w of walkers()) M.push({o:w.o, ped:true, stray:w.stray, x:w.x, y:w.y, a:w.a, hl:w.vr, w:w.vr, pri:0, mv:false});   // people, dogs and cats: every vehicle stops for them
   for (const m of M) { if (!m.o.uid) m.o.uid = ++VUID; m.c = Math.cos(m.a); m.s = Math.sin(m.a); }
   const rel = (m, n) => { const dx = n.x - m.x, dy = n.y - m.y; return [dx * m.c + dy * m.s, -dx * m.s + dy * m.c]; };   // along, sideways (+ = right)
@@ -3255,7 +3410,7 @@ function keepDistance(dt) {
     else {   // vans and police: their route runs along the middle line, so the lane is a sideways offset; none in the service lot
       const home = o.home ? Math.hypot(o.x - o.home.x, o.y - o.home.y) < 45 || o.state === "return" && pathLeft(o, 40) < 30 : false;
       const park = o.state === "drive" && o.job && pathLeft(o, 50) < 45 ? 2.5 : 0;   // pulls in to the kerb before it stops at a job, so the others can get past it
-      const t = home ? 0 : o.ov ? o.ovZ : LANE_() + Math.max(lane2, park), z = o.dz || 0, fw = m.mv ? (o === S.patrol || o.cop ? (o.cop ? (o.chase ? COP.chase : COP.speed) : PATROL.speed) : 92 * SPEED_MULT[S.speedLv]) * o.tf * dt : 0, go = fw * (o.ov ? .8 : .35);
+      const t = home ? 0 : o.ov ? o.ovZ : LANE_() + Math.max(lane2, park), z = o.dz || 0, fw = m.mv ? (o === S.patrol || o.cop ? (o.cop ? (o.chase ? COP.chase : COP.speed) : PATROL.speed) : o === plow ? PLOW.speed : 92 * SPEED_MULT[S.speedLv]) * o.tf * dt : 0, go = fw * (o.ov ? .8 : .35);
       o.dz = z + clamp(t - z, -go, go); o.yaw = fw > 0 ? Math.atan2(o.dz - z, fw) : 0;   // it steers over while rolling, nose first, so it doesn't float sideways like a boat
     }
   }
@@ -3328,6 +3483,14 @@ function bigV(v) {
   return {P, box, boxAt, sd, inOrder, disc, wheels, shine, heads, tails, blues, amber, cab, frame, nearB, side, front};
 }
 const BIG_V = {
+  plow(v) {   // snow plough: orange lorry, a salt hopper behind, a wide blade in front, amber light
+    const {k, L, Wd, col} = v, V = bigV(v); V.frame();
+    V.inOrder([() => { V.box(-L, L * .24, Wd * .9, 3.4, 9, "#7d8490", {ti:.5 * k, tr:.5 * k, tw:-.5 * k, roof:"#d9dfe8", face:(i, pts) => { if (i === 1 || i === 3) for (const u of [.08, .36, .64, .9]) V.sd(i, pts, u, u + .035, 0, .95, "rgba(0,0,0,.3)");
+          if (i === 2) for (let n = 0; n < 6; n++) fillQ(quadAt(pts, .04 + n * .155, .19 + n * .155, .08, .26), n % 2 ? "#f4f1e6" : "#d3352a"); }}); V.box(-L * .85, L * .1, Wd * .6, 9, 10.6, "#f2f5fa", {ti:2 * k}); },
+      () => V.cab(L * .3, 10.2, col),
+      () => { V.box(L, L + 2 * k, Wd * .3, 1.5, 3.5, "#30343d"); V.box(L + 1.6 * k, L + 3.6 * k, Wd * 1.28, .3, 5.6, "#f0a21e", {ti:-.8 * k, face:(i, pts) => { if (i === 0 || i === 2) { for (let n = 0; n < 5; n++) fillQ(quadAt(pts, .03 + n * .2, .11 + n * .2, .1, .95), "rgba(30,24,16,.75)"); fillQ(quadAt(pts, 0, 1, 0, .14), "#4a4f58"); } }}); }]);
+    V.wheels([-.68, .6]); V.amber(L * .6, 10.3);
+  },
   truck(v) {   // delivery lorry: a tall cab in the firm's colour with a wind deflector, a light box with a band in the same colour
     const {k, L, Wd, col} = v, V = bigV(v); V.frame();
     V.inOrder([() => V.box(-L, L * .36, Wd, 3.3, 13, "#efece3", {roof:"#faf8f2", face:(i, pts) => {
@@ -3536,6 +3699,7 @@ function crowdTick(dt) {
   for (const c of traffic) addV(c, CAR_KIND[c.type] || "car", c.x, c.y, (c.path ? c.ang : c.vert ? (c.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : (c.dir > 0 ? 0 : Math.PI)) + (c.yaw || 0));
   for (const v of vans) if (v.state !== "home" && !(v.al < .5)) { const p = vOff(v); addV(v, "van", p.x, p.y, (v.ang || 0) + (v.yaw || 0)); }
   for (const P of cops()) { const p = vOff(P); addV(P, "police", p.x, p.y, (P.ang || 0) + (P.yaw || 0)); }
+  if (plow) { const p = vOff(plow); addV(plow, "plow", p.x, p.y, (plow.ang || 0) + (plow.yaw || 0)); }
   for (const m of Wk) { m.c = Math.cos(m.a); m.s = Math.sin(m.a); if (!m.o.wid) m.o.wid = ++WUID; }
   const rel = (m, x, y) => { const dx = x - m.x, dy = y - m.y; return [dx * m.c + dy * m.s, -dx * m.s + dy * m.c]; };
   const byO = new Map(Wk.map(m => [m.o, m]));
@@ -3611,11 +3775,12 @@ function drawPeds() {
     uprightAt(ctx, p.x, p.y, () => { ctx.save(); ctx.translate(p.x, p.y); ctx.scale(k, k);
       ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(1, 1, 4.2, 1.6, 0, 0, 6.28); ctx.fill();   // shadow
       ctx.fillStyle = p.legs; ctx.beginPath(); ctx.roundRect(-2.6 + sw * .9, -6, 2.2, 6.4, 1); ctx.roundRect(.4 - sw * .9, -6, 2.2, 6.4, 1); ctx.fill();   // legs
+      if (snowOn()) drawWinterPed(p, sw); else {
       ctx.fillStyle = shade(p.col, .75); ctx.beginPath(); ctx.roundRect(-4.4 - sw * .5, -11.5, 1.8, 5.6, .9); ctx.roundRect(2.6 + sw * .5, -11.5, 1.8, 5.6, .9); ctx.fill();   // arms
       ctx.fillStyle = p.col; ctx.beginPath(); ctx.roundRect(-3.2, -12.2, 6.4, 7.2, 2.2); ctx.fill();   // coat
       ctx.fillStyle = "rgba(255,255,255,.18)"; ctx.beginPath(); ctx.roundRect(-2.6, -11.6, 2.2, 5.6, 1.1); ctx.fill();   // light side
       ctx.fillStyle = "#f1d3b3"; ctx.beginPath(); ctx.arc(0, -14.6, 2.5, 0, 6.28); ctx.fill();   // head
-      ctx.fillStyle = p.hair; ctx.beginPath(); ctx.arc(0, -15.3, 2.6, 3.3, 6.1); ctx.fill();   // hair
+      ctx.fillStyle = p.hair; ctx.beginPath(); ctx.arc(0, -15.3, 2.6, 3.3, 6.1); ctx.fill(); }   // hair
       if (p.dog) { const dx = (Math.cos(p.ang || 0) >= 0 ? 7 : -7), db = Math.abs(Math.sin(p.bob * 1.6)) * .8, f = dx > 0 ? 1 : -1;   // a small dog on a lead, a step ahead
         ctx.strokeStyle = "rgba(220,220,220,.5)"; ctx.lineWidth = .5; ctx.beginPath(); ctx.moveTo(f * 3.5, -7); ctx.lineTo(dx - f * 1.5, -3.2 - db); ctx.stroke();
         ctx.fillStyle = "#8a6a48"; ctx.beginPath(); ctx.roundRect(dx - 2.8, -3.6 - db, 5.6, 2.6, 1.2); ctx.fill(); ctx.fillRect(dx - 2.4, -1.2 - db, 1, 1.4 + db); ctx.fillRect(dx + 1.5, -1.2 - db, 1, 1.4 + db);
@@ -3695,7 +3860,7 @@ function drawSeats() {
       if (st.kind === "bench") { ctx.fillStyle = "#6b4a2e"; ctx.fillRect(-6, -3.2, 12, 1.6); ctx.fillRect(-6, -6.4, 12, 1.4); ctx.fillStyle = "#2c2f36"; ctx.fillRect(-5.5, -1.8, 1, 1.8); ctx.fillRect(4.5, -1.8, 1, 1.8); }
       else { ctx.fillStyle = "#3a3f4a"; ctx.fillRect(-7.5, -2.6, 2.4, 2.6); ctx.fillRect(5.1, -2.6, 2.4, 2.6); ctx.fillStyle = "#cfc8b4"; ctx.fillRect(-.4, -9, .8, 5); ctx.fillRect(-.6, -3, 1.2, 3); ctx.fillStyle = "#e8e4da"; ctx.beginPath(); ctx.ellipse(0, -3.6, 4.2, 1.3, 0, 0, 6.28); ctx.fill();   // chairs, a round table
         ctx.fillStyle = (st.x | 0) % 2 ? "#c84a3c" : "#3d7a4a"; ctx.beginPath(); ctx.moveTo(-8, -9); ctx.quadraticCurveTo(0, -14.5, 8, -9); ctx.closePath(); ctx.fill(); ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.fillRect(-8, -9.4, 16, .8); }   // umbrella
-      if (busy) for (const dx of (st.kind === "bench" ? [-2.8, 2.6] : [-5, 5]).slice(0, nSit)) { const c = PED_COLS[(st.x + dx * 3 | 0) % PED_COLS.length & 7] || "#81b29a"; ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(dx - 1.8, -8.6, 3.6, 5, 1.4); ctx.fill(); ctx.fillStyle = "#2c3344"; ctx.fillRect(dx - 1.6, -3.8, 3.2, 1.4); ctx.fillStyle = "#f1d3b3"; ctx.beginPath(); ctx.arc(dx, -10.2, 1.7, 0, 6.28); ctx.fill(); }
+      if (busy) for (const dx of (st.kind === "bench" ? [-2.8, 2.6] : [-5, 5]).slice(0, nSit)) { const c = PED_COLS[(st.x + dx * 3 | 0) % PED_COLS.length & 7] || "#81b29a"; ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect(dx - 1.8, -8.6, 3.6, 5, 1.4); ctx.fill(); ctx.fillStyle = "#2c3344"; ctx.fillRect(dx - 1.6, -3.8, 3.2, 1.4); ctx.fillStyle = "#f1d3b3"; ctx.beginPath(); ctx.arc(dx, -10.2, 1.7, 0, 6.28); ctx.fill(); if (snowOn()) { ctx.fillStyle = WIN_HAT[Math.abs(st.x + dx * 3 | 0) % WIN_HAT.length]; ctx.beginPath(); ctx.arc(dx, -10.7, 1.9, Math.PI, 0); ctx.fill(); ctx.fillRect(dx - 1.9, -9, 3.8, 1.1); } }
       ctx.restore(); });
   }
 }
@@ -3746,7 +3911,7 @@ function evPick(n) {   // the event for night n, or ""
   const d = new Date(), md = (d.getMonth() + 1) * 100 + d.getDate(), xmas = md >= 1224 || md <= 107;
   if (Math.random() > (xmas ? .4 : .27)) return "";
   const pool = ["storm", "holiday", "hoods"]; if (xmas) pool.push("holiday", "holiday");
-  if (S.gang.gone) pool.splice(pool.indexOf("hoods"), 1);
+  if (S.gang.gone) pool.splice(pool.indexOf("hoods"), 1); if (snowing()) pool.splice(pool.indexOf("storm"), 1);   // no thunderstorm in the middle of a snowfall
   return pool[Math.random() * pool.length | 0];
 }
 function evStart() {   // at nightfall
@@ -5599,22 +5764,26 @@ function drawSpots() {
 }
 const FOG = Array.from({length:7}, (_, i) => ({x:Math.random() * 620, y:Math.random() * 1000, r:140 + Math.random() * 120, v:6 + Math.random() * 8}));
 const RAIN = Array.from({length:70}, () => ({x:Math.random() * 620, y:Math.random() * 1000, v:520 + Math.random() * 200}));
+const FLAKES = Array.from({length:130}, (_, i) => ({x:Math.random(), y:Math.random(), r:1 + (i % 3) * .6, v:38 + (i % 3) * 20, p:Math.random() * 6.3}));
 let wxT = performance.now();
 function drawWeather() {
   const now = performance.now(), dt = Math.min(.05, (now - wxT) / 1000); wxT = now;
-  if (S.phase !== "night" || !S.weather) return;
+  const wx = S.phase === "night" ? S.weather : snowing() ? "snow" : "";   // a snowfall goes on by day too
+  if (!wx) return;
   const by = boundY();
-  if (S.weather === "fog") {
+  if (wx === "fog") {
     for (const f of FOG) {
       f.x += f.v * dt; if (f.x - f.r > W) f.x = -f.r;
       const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r); g.addColorStop(0, "rgba(170,180,200,.22)"); g.addColorStop(1, "rgba(170,180,200,0)");
       ctx.fillStyle = g; ctx.fillRect(f.x - f.r, f.y - f.r, f.r * 2, f.r * 2);
     }
-  } else if (S.weather === "snow") {
-    ctx.fillStyle = "rgba(240,246,255,.75)";
-    for (const d of RAIN) { d.y += d.v * .09 * dt; d.x += Math.sin(now / 700 + d.v) * 14 * dt; if (d.y > by) { d.y = -6; d.x = Math.random() * (W + 40) - 20; } ctx.beginPath(); ctx.arc(d.x, d.y, 2 + (d.v % 3) * .7, 0, 6.3); ctx.fill(); }
+  } else if (wx === "snow") {
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = S.phase === "night" ? "rgba(240,246,255,.75)" : "rgba(255,255,255,.95)";   // straight down the screen, round flakes of three sizes
+    const u = cv.width / cssW, w = cv.width + 40 * u; ctx.beginPath();
+    for (const d of FLAKES) { d.y += d.v * dt / cssH; if (d.y > 1.02) { d.y = -.02; d.x = Math.random(); } const x = d.x * w - 20 * u + Math.sin(now / 900 + d.p) * 12 * u, y = d.y * cv.height; ctx.moveTo(x + d.r * u, y); ctx.arc(x, y, d.r * u, 0, 6.3); }
+    ctx.fill(); ctx.restore();
   } else {
-    ctx.strokeStyle = S.weather === "rain" ? "rgba(170,200,255,.25)" : "rgba(170,200,255,.35)"; ctx.lineWidth = 1; ctx.beginPath();
+    ctx.strokeStyle = wx === "rain" ? "rgba(170,200,255,.25)" : "rgba(170,200,255,.35)"; ctx.lineWidth = 1; ctx.beginPath();
     for (const d of RAIN) { d.y += d.v * dt; d.x -= d.v * .2 * dt; if (d.y > by) { d.y = -10; d.x = Math.random() * (W + 100); } ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - 3, d.y + 12); }
     ctx.stroke();
     if (S.lightning > 0) { ctx.fillStyle = `rgba(220,230,255,${S.lightning * 1.2})`; ctx.fillRect(0, 0, W, by); }
@@ -5647,7 +5816,7 @@ function render() {
   { const k = VZ / bgV.z, ox = (bgV.x - VX) * sc * VZ - cv.width * BGM * k, oy = (bgV.y - VY) * sc * VZ - cv.height * BGM * k;   // copy only the part of the map picture that is on the screen
     const sx = Math.max(0, -ox / k), sy = Math.max(0, -oy / k), sw = Math.min(bg.width - sx, cv.width / k + 1), sh = Math.min(bg.height - sy, cv.height / k + 1);
     ctx.setTransform(1, 0, 0, 1, 0, 0); if (sw > 0 && sh > 0) ctx.drawImage(bg, sx, sy, sw, sh, ox + sx * k, oy + sy * k, sw * k, sh * k); }   // stretched for a moment while zooming, redrawn sharp right after
-  VT(ctx);
+  VT(ctx); drawSnowGround();
   for (const s of slots) {
     if (!avail(s)) continue;
     if (!s.lamp) { ctx.strokeStyle = s.zone === "park" ? "rgba(255,200,130,.5)" : "rgba(200,210,230,.28)"; ctx.lineWidth = 1.2; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(s.x, s.y, 6, 0, 6.28); ctx.stroke(); ctx.setLineDash([]); continue; }
@@ -5718,7 +5887,8 @@ function render() {
   if (S.phase === "night") for (const r of refls) hole(r.x, r.y, REF.r, .9);
   if (S.patrol) hole(S.patrol.x, S.patrol.y, PATROL.r, .85);
   if (copCar) hole(copCar.x, copCar.y, 34, .7);
-  for (const v of [...vans, ...cops()]) if (v.state === "drive" || v.state === "return" || v.siren != null) {
+  if (plow) hole(plow.x, plow.y, 40, .75);
+  for (const v of [...vans, ...cops(), ...(plow ? [plow] : [])]) if (v.state === "drive" || v.state === "return" || v.siren != null || v === plow) {
     const fx = v.x + Math.cos(v.ang) * 12, fy = v.y + Math.sin(v.ang) * 12;
     const g = dctx.createRadialGradient(fx, fy, 0, fx, fy, 75);
     g.addColorStop(0, "rgba(0,0,0,.75)"); g.addColorStop(1, "rgba(0,0,0,0)");
@@ -5796,6 +5966,7 @@ function render() {
   shiftV(1);   // draw vans and the patrol where they steer aside, then put them back on their route
   hqBehind(() => { for (const v of vans) if (!inLot(v)) drawVan(v); }); drawLot();
   for (const P of cops()) { P.sharp = true; drawVehicle(P, P.x, P.y, P.ang + (P.yaw || 0), "police", "#eef1f6", S.phase === "night" ? "on" : "off"); }
+  if (plow) drawVehicle(plow, plow.x, plow.y, plow.ang + (plow.yaw || 0), "plow", "#f0801e", S.phase === "night" ? "on" : "off");
   for (const c of traffic) if (c.type === "police") roofLights(c, 55); else if (c.type === "ambulance" || c.type === "fire") roofLights(c, 60, "80,140,255");
   for (const P of cops()) roofLights(P, P.cop ? 75 : PATROL.r);
   shiftV(-1);
@@ -6124,11 +6295,11 @@ try { if (localStorage.getItem("lightThemUp.sideOff")) document.body.classList.a
 $("btnShop").onclick = () => setShop(true); $("btnShop2").onclick = () => mq.matches ? setShop(true) : setSide(!document.body.classList.contains("side-off"));
 $("btnShopClose").onclick = () => setShop(false);
 $("scrim").onclick = () => setShop(false);
-for (const id of ["upPlot", "upPatrol", "upCop"]) $(id).addEventListener("click", () => { if (mq.matches) setTimeout(() => setShop(false), 250); });   // these show something new on the map; a generator, van or speed buy keeps the shop open (Borko: maybe I need something else too)
+for (const id of ["upPlot", "upPatrol", "upCop", "upPlow"]) $(id).addEventListener("click", () => { if (mq.matches) setTimeout(() => setShop(false), 250); });   // these show something new on the map; a generator, van or speed buy keeps the shop open (Borko: maybe I need something else too)
 setInterval(() => { if (S.started && !S.paused) save(); }, 4000);
 window.__game = {freeSpot, yardOk, PARKS, MSEG, XS, get MAP() { return MAP; }, spawnThief, CARS, get thieves() { return thieves; }, S, slots, houses, FIXTURES, BULBS, ROUTES, combo, computeCover, moodOf, districtTone, step, routeOpen, spawnHood, scare, tapSlot, save, readSave, load,
   view: () => ({VZ, VX, VY, VSH:VSH(), VH:VH(), W, cssW, PW:pbox().w, ISO}), proj, toWorld, cv2scr, scr2cv, setView: (z, x, y) => setView(z, x, y),
-  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, get strays() { return strays; }, walkers, vDim, vOff, addVan, spawnCar, startPatrol, buyCop, get copCar() { return copCar; }, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg, narMake, narTick, narStart, narDone, narCalc, narF, narLv, narShow, NAR_F, NAR_B, NAR_C, narVanBuy, ugMake, ugTick, spicTick, spicDeal, ugPerk, UG_T, UG_LV, genCap, goalsOpen, narAway, galaMake, galaTick, galaCheck, galaRoute, galaShow, GALA, HQ, showAt, DEPR, setPhase:p => { S.phase = p; S.dark = p === "night" ? .78 : .12; }};
+  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, get strays() { return strays; }, walkers, vDim, vOff, addVan, spawnCar, startPatrol, buyCop, buyPlow, snowAt, snowClean, snowCells, get plow() { return plow; }, get copCar() { return copCar; }, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg, narMake, narTick, narStart, narDone, narCalc, narF, narLv, narShow, NAR_F, NAR_B, NAR_C, narVanBuy, ugMake, ugTick, spicTick, spicDeal, ugPerk, UG_T, UG_LV, genCap, goalsOpen, narAway, galaMake, galaTick, galaCheck, galaRoute, galaShow, GALA, HQ, showAt, DEPR, setPhase:p => { S.phase = p; S.dark = p === "night" ? .78 : .12; }};
 
 
 // ---------- Map zoom (every map): two fingers pinch and move, one finger or the mouse moves the map, mouse wheel, + − and ⤢ ----------
@@ -6264,6 +6435,7 @@ const HINT_LIST = [   // [key, when, sentence]; the first one whose moment has c
   ["mission", () => S.mission && !S.mission.done && !S.mission.fail, Tx("Misija noći piše u traci za poruke. Ispuni je do zore za nagradu, a ako propadne, plaćaš malu kaznu."), Tx("Misija noći")],
   ["tender", () => !!S.tender, Tx("Gradski tender traje nekoliko noći: avans dobiješ odmah, nagradu kad ga ispuniš, a penal ako ne stigneš do roka. Napredak vidiš u Prodavnici."), Tx("Gradski tender")],
   ["cop", () => !S.cop && !S.gang.gone && S.night >= 3 && S.money >= COP.cost, Tx("Dosadili su ti huligani i lopovi? U Prodavnici uzmi lokalnu policiju: kola stalno obilaze kvart."), Tx("Lokalna policija")],
+  ["plow", () => !S.plow && S.snow.lv > .3, Tx("Ulice su pod snegom i vozila su sve sporija. U Prodavnici uzmi čistač snega: gde on prođe, vozi se brže."), Tx("Čistač snega")],
   ["rep", () => S.phase === "day" && S.night >= 3, Tx("Reputacija firme (zvezdice u jutarnjem izveštaju) raste posle dobro osvetljenih noći, a pada od krađa i propalih misija. Svaka nova zvezdica donosi nagradu."), Tx("Reputacija")],
   ["mgr", () => !Object.keys(S.mgr || {}).length && slots.filter(s => s.lamp).length >= 14 && S.money >= MGR_COST[0], Tx("Mnogo lampi za održavanje? U Prodavnici zaposli majstora: sam popravlja i menja sijalice u jednom delu kvarta."), Tx("Majstor")],
 ];
