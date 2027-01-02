@@ -96,7 +96,7 @@ function combo(f, b) {
 // the first CABLE_FREE units are free, then every unit costs CABLE_K $. Far lamps are pricier; cabinets make them cheaper.
 const CABLE_FREE = 60, CABLE_K = .13, PBOX_COST = [400, 1200, 3600], PBOX_CAP = 8;
 const powerSrc = () => [{x:GOFF.x + 30, y:GOFF.y + 150, gen:true}, ...(S.pbox || [])];
-function cableTo(s) { let d = 1e9, src = null; for (const q of powerSrc()) { const v = Math.hypot(q.x - s.x, q.y - s.y); if (v < d) { d = v; src = q; } } return {d, src, cost:Math.round(Math.max(0, d - CABLE_FREE) * CABLE_K)}; }
+function cableTo(s) { let d = 1e9, src = null; for (const q of powerSrc()) { const v = Math.hypot(q.x - s.x, q.y - s.y); if (v < d) { d = v; src = q; } } return {d, src, cost:Math.round(Math.max(0, d - CABLE_FREE) * CABLE_K * (S.ug.lv >= 2 ? .7 : 1))}; }
 const instCost = (m, s) => m.cost + (s ? cableTo(s).cost : 0);
 const OLD_IDS = {na:["kl", "ob"], led:["ul", "ob"], pro:["ul", "ja"], fen:["fe", "ob"]};
 function modelFrom(id) {
@@ -126,7 +126,7 @@ const GEN_CAP = [20, 32, 50, 80], GEN_COST = [100, 200, 360];
 const PLOT_GEN = 16, TRAFO_CAP = 24, TRAFO_COST = [300, 450, 650];
 const DISPATCH_COST = 250, LOAN_AMOUNT = 200, LOAN_BACK = 245, LOAN_RATE = 35, MAX_CARS = 4;
 const SOLAR_CAP = 20, SOLAR_COST = 350, UPS_COST = 220, UPS_SEC = 15, OVER_MAX = 1.1;
-const genCap = () => GEN_CAP[S.genLv] + (S.pbox || []).length * PBOX_CAP + (S.trafo || 0) * TRAFO_CAP + (S.unlocked && !MAP ? PLOT_GEN : 0) + (S.solar ? SOLAR_CAP : 0);
+const genCap = () => Math.round((GEN_CAP[S.genLv] + (S.pbox || []).length * PBOX_CAP + (S.trafo || 0) * TRAFO_CAP + (S.unlocked && !MAP ? PLOT_GEN : 0) + (S.solar ? SOLAR_CAP : 0)) * (S.ug.lv >= 3 ? 1.1 : 1));
 const VAN_COST = [100, 200, 350];
 const SPEED_MULT = [1, 1.35, 1.75, 2.2], SPEED_COST = [80, 160, 300];
 const PLOT_COST = 800;
@@ -147,7 +147,7 @@ const SEASON = () => { const lat = isMy(MAP) && CITYD ? +CITYD.lat : 44.9; let m
 const WX_K = {fog:.75, rain:.88, snow:.85};   // how far the light reaches in that weather
 const wxK = () => S.phase === "night" && WX_K[S.weather] || 1;
 const WX_WEAR = {rain:1.4, storm:1.4, fog:1.25, snow:1.3};   // wet and damp nights wear bulbs out faster
-const wxWear = () => S.phase === "night" && WX_WEAR[S.weather] || 1;
+const wxWear = () => (S.phase === "night" && WX_WEAR[S.weather] || 1) * (S.ug.lv >= 4 ? .8 : 1);
 const WX_LABEL = () => ({fog:Tx("Magla: domet −25%"), storm:Tx("Oluja: pazi na stare lampe"), rain:Tx("Kiša: domet −12%"), snow:Tx("Sneg: domet −15%, kombiji sporiji")})[S.weather] || "";
 const SAT_UP = 1 / 60, SAT_DOWN = 1 / 12;   // satisfaction per second lit / dark at night
 const SAVE_KEY = MAP ? "lightThemUp.borca.q" + MAP.id : "lightThemUp.save.v2";
@@ -173,7 +173,7 @@ const STAR_PERK = [Tx("Osnovni nivo"), Tx("Stanari plaćaju 5% više"), Tx("Tend
 const TARIFF = 1.4;   // expensive power night: +40%
 const wageOf = () => (S.cop ? COP.wage : 0) + (vans.length - 1) * 20 + S.speedLv * 10 + mgrLvSum() * MGR_WAGE;   // paid every dawn
 
-const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, firmUp:{}, firmHouse:{}, rival:null, rivals:{}, rivalHouse:{}, rushT:null, ads:[], nar:{offers:[], work:[], t:4, id:1, fresh:0, vans:0, fix:0}, gala:null, galaCd:0, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
+const DEFAULTS = () => ({nst:{lit:0, t:0, scared:0, caught:0, smashed:0}, req:null, reqAt:-1, mgr:{}, pbox:[], inv:{}, firm:{}, deal:null, deals:{}, dealOffer:null, dealCd:0, dealTh:0, cc:{}, firmUp:{}, firmHouse:{}, rival:null, rivals:{}, rivalHouse:{}, rushT:null, ads:[], nar:{offers:[], work:[], t:4, id:1, fresh:0, vans:0, fix:0}, gala:null, galaCd:0, ug:{q:[], done:0, lv:1, sw:0, last:""}, spic:null, spicCd:0, earn:0, proj:0, ev:null, nextEv:"", money:140, t:0, genLv:0, speedLv:0, unlocked:!!MAP, paused:true, started:false, tool:null,
   order:0, scared:0, broken:0, flashCd:0, spawnT:10, used:0, inc:0, cover:0, coverT:0, goal:0, banner:null,
   night:1, phase:"night", phaseT:SEASON().night, nLen:SEASON().night, nightVal:0, nightN:0, dayRate:0, led:{pay:0, fuel:0, buy:0, bounty:0, theft:0, mis:0, obj:0, wage:0, ten:0, inv:0, firm:0, adv:0}, report:"", weather:"", stormT:0, addon:null, dawn:null, dispOff:false, tariff:1, crane:false, armor:false, zInd:false, zCen:false, heat:false, lastStars:2, out:0, outAt:-1, thiefT:20, patrol:null, calm:0, tips:{}, genHp:1, dispatch:false, loan:0, tender:null, tenderCd:2, rep:30, carT:3, dispT:1, honkT:0, nightTheft:0, trafficCount:0, trafficPay:0, trafo:0, solar:false, xmas:0, deco:{}, ups:false, upsCharge:0, trip:0, tripCd:0, upsOn:false, humT:0, big:false, bigBroke:0, mission:null, guard:false, cop:false, bossAt:-1, sabAt:-1, bulb:"ob", gang:{presence:60, rage:0, gone:false, lv:1, back:0}, dark:.78, sel:null, hover:null, pending:null, msgT:0, moodHappy:0, moodSad:0, sat:0});
 const S = DEFAULTS();
@@ -736,7 +736,7 @@ let NOSAVE = false;   // set when this town was just parked, so a reload cannot 
 function save() {
   if (!S.started || NOSAVE) return;
   try {
-    const keys = ["ads","money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","xmas","deco","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","cop","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT","nar","gala","galaCd"];
+    const keys = ["ads","money","t","genLv","speedLv","unlocked","scared","broken","goal","night","phase","phaseT","order","nightVal","nightN","dayRate","led","report","tips","bulb","gang","genHp","trafo","solar","xmas","deco","ups","upsCharge","dispatch","loan","tender","rep","tenderCd","big","bigBroke","mission","lastPay","weather","dispOff","tariff","crane","armor","zInd","zCen","heat","lastStars","auto","autoRate","mgr","ev","nextEv","nLen","req","reqAt","nst","guard","cop","bossAt","sabAt","pbox","inv","earn","proj","firm","deal","deals","dealOffer","dealCd","dealTh","cc","firmUp","firmHouse","rival","rivals","rivalHouse","rushT","nar","gala","galaCd","ug","spic","spicCd"];
     const d = {v:3, at:Date.now(), zones, dyn:slots.slice(BASE_N).filter(s => s !== tmp).map(s => ({x:s.bx, y:s.by, rx:s.rx, ry:s.ry, axis:s.axis, sg:s.sg, side:s.side})), S:Object.fromEntries(keys.map(k => [k, S[k]])), vans:svcN(),
       lamps:slots.filter(s => s.lamp).map(s => ({id:s.id, x:s.x, y:s.y, m:s.lamp.m.id, life:s.lamp.life, hp:s.lamp.hp, state:s.lamp.state, order:s.lamp.order, sensor:!!s.lamp.sensor, glass:!!s.lamp.glass})),
       jobs:jobs.map(j => ({id:j.slot.id, type:j.type, m:j.m.id, wb:!!j.wb})), sat:houses.map(h => Math.round(h.sat * 100)), gr:houses.map(h => h.gr || 0)};
@@ -791,7 +791,7 @@ function load(d) {
     zones = (d.zones || []).filter(z => z && isFinite(z.x)).map(z => ({...z}));
     (d.sat || []).forEach((v, i) => { if (houses[i]) houses[i].sat = (v || 0) / 100; }); (d.gr || []).forEach((v, i) => { if (houses[i]) houses[i].gr = Math.max(0, Math.min(GR_TOP, v | 0)); });
     S.ads = Array.isArray(S.ads) ? S.ads.filter(a => a && adOf(a.k) && houses[a.h]) : []; if (!S.inv || typeof S.inv !== "object") S.inv = {}; if (!S.firm || typeof S.firm !== "object") S.firm = {}; if (!S.deals || typeof S.deals !== "object") S.deals = {}; if (!S.cc || typeof S.cc !== "object") S.cc = {}; if (!S.firmUp || typeof S.firmUp !== "object") S.firmUp = {}; for (const k of ["firmHouse", "rivals", "rivalHouse"]) if (!S[k] || typeof S[k] !== "object") S[k] = {}; if (S.rival && !RIVALS.some(R => R.id === S.rival.id)) S.rival = null; for (const a in S.mgr || {}) S.mgr[a] = Math.max(1, Math.min(MGR_MAX, +S.mgr[a] || 1));
-    S.nar = narLoad(d.S.nar); narVans(); S.gala = galaLoad(d.S.gala);
+    S.nar = narLoad(d.S.nar); narVans(); S.gala = galaLoad(d.S.gala); S.ug = ugLoad(d.S.ug); S.spic = spicLoad(d.S.spic);
     S.deco = d.S.deco && typeof d.S.deco === "object" ? {...d.S.deco} : decoOld();
     S.dark = S.phase === "night" ? .78 : .12;
     drawBg(); coverKey = "";   // the map picture was drawn before the save was read: bought zones (Industrija, Šetalište) and the old quarter must show
@@ -1981,7 +1981,7 @@ function dailyGet() {
 }
 function dailySet(d) { try { localStorage.setItem(DAILY_KEY, JSON.stringify(d)); } catch (e) {} }
 function dailyInc(k, amt = 1) {
-  if (!S.started) return;
+  if (!S.started) return; ugInc(k, amt);
   const d = dailyGet(); let won = null;
   for (const t of d.tasks) if (t.k === k && !t.done) { t.p = Math.min(t.n, t.p + amt); if (t.p >= t.n) { t.done = true; won = t; } }
   dailySet(d);
@@ -2030,7 +2030,7 @@ function drawDaily() {
   const d = dailyGet(); dailySet(d);
   const now = new Date(), mid = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1), left = Math.max(0, mid - now) / 60000, h = Math.floor(left / 60), mi = Math.floor(left % 60);
   const st = d.last === d.day ? d.streak || 1 : 0;
-  return (st ? `<div class="gl-gift"><span>${Tx`Dan ${st} zaredom`}</span><small>${Tx`Sutra poklon +${giftFor(st + 1)} $`}</small></div>` : "") +
+  return drawUg() + `<b class="nar-h">${Tx("Dnevni zadaci")}</b>` + (st ? `<div class="gl-gift"><span>${Tx`Dan ${st} zaredom`}</span><small>${Tx`Sutra poklon +${giftFor(st + 1)} $`}</small></div>` : "") +
     d.tasks.map(t => `<div class="gl-task${t.done ? " done" : ""}"><div class="gl-tt"><span>${DAILY_T[t.k].t(t.n)}</span><b>+${t.r} $</b></div><div class="gl-bar"><em style="width:${Math.round(t.p / t.n * 100)}%"></em></div><small>${t.done ? Tx("Gotovo, nagrada je isplaćena") : t.p + " / " + t.n}</small></div>`).join("") +
     `<p class="gl-note">${Tx`Novi zadaci za ${h} h ${mi} min.`} ${Tx("Zadaci važe u svim kvartovima i gradovima, a nagrada ide u kvart u kom igraš.")}</p>`;
 }
@@ -2762,11 +2762,11 @@ function updateUI() {
   $("hCover").textContent = Math.floor(S.cover * 100) + "%";
   $("hCover").style.color = S.cover > .95 ? "var(--good)" : S.cover > .6 ? "var(--warn)" : "var(--bad)";
   const pw = v => Number.isInteger(v) ? v : v.toFixed(1);
-  $("hPow").textContent = pw(S.used + (S.adUsed || 0)) + "/" + genCap();
+  $("hPow").textContent = pw(S.used + (S.adUsed || 0) + spicX) + "/" + genCap();
   $("hPowL").textContent = `Gen ${Math.round(S.genHp * 100)}%`; $("hPowL").title = Tx("Ispravnost generatora");
   $("hPowL").style.color = S.genHp < .3 ? "var(--bad)" : S.genHp < .6 ? "var(--warn)" : "";
   $("hPow").style.color = S.overload || S.out > 0 || S.trip > 0 || S.genHp <= 0 || S.load > .95 ? "var(--bad)" : S.load > .8 ? "var(--sodium)" : S.load > 0 ? "var(--good)" : "";
-  if (S.out > 0 && !S.upsOn) $("hPow").textContent = "½ " + pw(S.used + (S.adUsed || 0)) + "/" + Math.floor(genCap() / 2);
+  if (S.out > 0 && !S.upsOn) $("hPow").textContent = "½ " + pw(S.used + (S.adUsed || 0) + spicX) + "/" + Math.floor(genCap() / 2);
   if (S.trip > 0) $("hPow").textContent = S.upsOn ? "UPS " + Math.ceil(S.upsCharge) + "s" : "OFF";
   $("hPhase").textContent = (S.phase === "day" ? "Dan " : Tx("Noć ")) + S.night;
   $("hPhaseT").textContent = (S.phase === "day" ? Tx("do noći ") : Tx("do zore ")) + fmtT(Math.max(0, S.phaseT));
@@ -2880,10 +2880,10 @@ function step(dt) {
   S.upsOn = (dead || S.out > 0) && S.ups && S.upsCharge > 0 && S.phase === "night";
   if (S.upsOn) S.upsCharge = Math.max(0, S.upsCharge - dt);
   const baseCap = dead && !S.upsOn ? 0 : fullCap * OVER_MAX;
-  const cap = S.out > 0 && !S.upsOn ? Math.floor(fullCap / 2) : baseCap; let used = 0; S.overload = false;
+  const cap = S.out > 0 && !S.upsOn ? Math.floor(fullCap / 2) : baseCap; spicX = spicOn() ? S.spic.x : 0; let used = 0; S.overload = false;
   const on = slots.filter(s => s.lamp && s.lamp.state === "ok" && avail(s)).sort((a, b) => a.lamp.order - b.lamp.order);
-  for (const s of on) { const p = sensorIdle(s.lamp) ? 0 : s.lamp.m.power; if (used + p <= cap) { s.lamp.powered = true; used += p; } else { s.lamp.powered = false; S.overload = true; } }
-  S.used = used; S.load = genCap() ? used / genCap() : 0; adPower(Math.min(cap, fullCap) - used); adTick(dt);
+  for (const s of on) { const p = sensorIdle(s.lamp) ? 0 : s.lamp.m.power; if (used + p <= cap - spicX) { s.lamp.powered = true; used += p; } else { s.lamp.powered = false; S.overload = true; } }
+  S.used = used; S.load = genCap() ? (used + spicX) / genCap() : 0; adPower(Math.min(cap, fullCap) - used - spicX); adTick(dt);
   if (!S.tips.gen80 && S.load >= .8 && dt > 0) genWarn();   // once: the generator is 80% full, time to plan a stronger one
   if (S.phase === "night" && dt > 0 && !S.trip) {
     S.tripCd -= dt;
@@ -2914,7 +2914,7 @@ function step(dt) {
       S.dayRate = S.nightN ? .5 * S.nightVal / S.nightN * (S.nLen || NIGHT_LEN) / S.phaseT : 0; S.nightVal = 0; S.nightN = 0;
       if (S.mission && !S.mission.done && !S.mission.fail) { if (["house", "nobreak", "load"].includes(S.mission.type) || S.mission.type === "lit" && nightLit() >= S.mission.n) misWin(); else misFail(S.mission.type === "lit" ? Tx("Lampe nisu svetlele dovoljno.") : Tx("Nisi stigao do cilja.")); }
       const misD = S.mission ? {goal:misGoal(S.mission), ok:S.mission.done, reward:S.mission.reward} : null;
-      const repD = repStep(S.cover);
+      ugDawn(); const repD = repStep(S.cover);
       if (S.tender && (S.tender.type === "cover" && S.cover >= .9 || S.tender.type === "safe" && !S.tenderTheft)) S.tender.prog++;
       S.tenderTheft = 0; checkTender();
       let tenLine = "";
@@ -3010,7 +3010,7 @@ function step(dt) {
   S.sat = n ? satSum / n : 0;
   const active = hoods.filter(h => h.state !== "flee").length;
   if (S.phase === "night") {
-    const pay = Math.max(0, val - active * .2) * (S.ev && S.ev.type === "holiday" ? 1.3 : 1) * (xmasBought() ? 1.1 : 1) * PRES.mult * (1 + INV.market.mult * invLv("market")) * projMult() * rivalPayK() * rushK(), fuel = (used + (S.adUsed || 0)) * FUEL_PER_POWER * (S.solar ? .7 : 1) * (1 - repDiscount()) * (S.tariff || 1);
+    const pay = Math.max(0, val - active * .2) * (S.ev && S.ev.type === "holiday" ? 1.3 : 1) * (xmasBought() ? 1.1 : 1) * PRES.mult * (1 + INV.market.mult * invLv("market")) * projMult() * rivalPayK() * (S.ug.lv >= 5 ? 1.2 : 1) * rushK(), fuel = (used + (S.adUsed || 0)) * FUEL_PER_POWER * (S.solar ? .7 : 1) * (1 - repDiscount()) * (S.tariff || 1);
     S.nightVal += pay * dt / rushK(); S.nightN += dt;   // an event does not raise the day pay
     S.money += pay * dt; S.led.pay += pay * dt; rushGot(pay * dt, rushK());
     S.money = Math.max(0, S.money - fuel * dt); S.led.fuel += fuel * dt;
@@ -4458,7 +4458,7 @@ function rushTick(dt) {
   if (rush) { rush.t -= dt; if (rush.t <= 0) { const g = Math.round(rush.got), R = RUSH.find(r => r.id === rush.id); rush = null; recSet(r => { r.rush = (r.rush || 0) + 1; });
       banner(R.ico + " " + ({match:Tx("Utakmica je gotova"), fest:Tx("Praznik u gradu je gotov"), concert:Tx("Koncert je gotov")})[R.id], g > 0 ? Tx`Zaradio si +${fmtK(g)} $ više nego inače.` : Tx("Kvart nije bio dovoljno osvetljen, pa nije bilo dodatne zarade.")); if (g > 0) SFX.win(); } return; }
   if (S.rushT == null) S.rushT = rnd(240, 420);
-  S.rushT -= dt; if (S.rushT > 0 || S.gala && S.gala.ok && S.night >= S.gala.at || S.big || S.banner) return;
+  S.rushT -= dt; if (S.rushT > 0 || S.gala && S.gala.ok && S.night >= S.gala.at || S.big || S.banner || S.spic || S.dealOffer) return;
   const R = RUSH[Math.random() * RUSH.length | 0]; rush = {id:R.id, t:RUSH_LEN, got:0}; S.rushT = rnd(420, 720); SFX.alarm();
   banner(Tx`${R.ico} ${rushName(R.id)}!`, Tx`Dve minute svi su napolju: stanari i firme plaćaju ×5, ali samo dok je bar ${Math.round(RUSH_LIT * 100)}% kvarta osvetljeno (sad ${Math.floor(S.cover * 100)}%).`);
 }
@@ -4609,7 +4609,7 @@ function narStart(id, fid, bid) {
 function narDone(w) {
   const N = S.nar, c = narC(w.c), rec = NAR_REC[w.st]; N.work = N.work.filter(x => x !== w);
   S.money += w.profit; S.led.nar = (S.led.nar || 0) + w.profit;
-  narF.done++; if (w.st === 5) narF.five++; const lv = narRec(rec); recSet(r => { r.nar = narF.done; r.nar5 = narF.five; r.narLv = lv; }); dailyInc("order");
+  narF.done++; if (w.st === 5) { narF.five++; ugInc("five"); } const lv = narRec(rec); recSet(r => { r.nar = narF.done; r.nar5 = narF.five; r.narLv = lv; }); dailyInc("order");
   SFX.coin(); const h = w.h != null && houses[w.h]; if (h) float(h.cx, h.cy - 20, `+${fmtK(w.profit)} $`, "#7ed39a", true);
   banner(`${c.ico} ${c.name}: ${starStr(w.st)}`, (w.st === 5 ? Tx("Oduševljeni su, hvale te svima!") : w.st === 4 ? Tx("Zadovoljni su poslom.") : w.st === 3 ? Tx("Može, ali nije baš ono što su tražili.") : Tx("Nisu zadovoljni, neće te preporučiti.")) + " " + Tx`Zarada +${fmtK(w.profit)} $, preporuke +${rec}.`);
   save();
@@ -4934,6 +4934,123 @@ function drawLot() {   // everything standing in the lot, far bays first, so a n
   L.sort((a, b) => a.y - b.y).forEach(o => o.f());
 }
 
+// ---------- Quarter tasks and the quarter level: always three tasks, the first one aims at whatever holds you back most ----------
+// Tasks never run out: a finished one pays and a new one takes its place. Finished tasks + light raise the quarter level (1–5), and
+// every level gives something that lasts as long as this quarter does. All of it is under the trophy, nothing new on the map.
+const UG_LV = [{n:3, c:.5, pay:150}, {n:8, c:.65, pay:400}, {n:15, c:.8, pay:1000}, {n:25, c:.9, pay:2500}];   // what level 2, 3, 4, 5 needs: tasks done in all, share of the quarter lit
+const ugPerk = lv => ["", "", Tx("kablovi za nove lampe 30% jeftiniji"), Tx("mreža daje 10% više struje"), Tx("sijalice traju 25% duže"), Tx("stanari plaćaju 20% više")][lv];
+const ugBad = () => slots.filter(s => s.lamp && avail(s) && (s.lamp.state === "broken" || s.lamp.state === "burnt")).length;
+const ugUp5 = (v, top) => Math.min(top, Math.ceil(v / 5) * 5);
+const ugCapNext = () => S.genLv < 3 ? Math.round(genCap() + GEN_CAP[S.genLv + 1] - GEN_CAP[S.genLv]) : (S.trafo || 0) < TRAFO_COST.length ? genCap() + TRAFO_CAP : 0;
+// kind: t = text, r = reward weight, now = progress read from the quarter (otherwise it is counted), make = [target, how much it holds you back] or null
+const UG_T = {
+  light:{r:1.2, t:n => Tx`Osvetli ${n}% kvarta`, now:() => Math.floor(S.cover * 100), pc:true, make:() => { const c = S.cover * 100, n = ugUp5(c + 10, MAP ? 95 : 100); return n - c >= 3 ? [n, c < 60 ? 3 : 1.5] : null; }},
+  cap:  {r:1.6, t:n => Tx`Pojačaj mrežu na ${n} struje`, now:() => genCap(), make:() => { const n = ugCapNext(); return n && S.load > .75 ? [n, 4] : null; }},
+  happy:{r:1.3, t:n => Tx`Podigni zadovoljstvo stanara na ${n}%`, now:() => Math.floor(S.sat * 100), pc:true, make:() => { const c = S.sat * 100, n = ugUp5(c + 12, 75); return S.night >= 2 && n - c >= 5 ? [n, c < 45 ? 2.5 : 1] : null; }},
+  fix:  {r:1,   t:n => Tx`Popravi ili zameni sijalicu na lampama: ${n}`, make:() => [Math.min(15, 3 + Math.floor(S.night / 2)), ugBad() >= 3 ? 3.5 : .8]},
+  clean:{r:1.3, t:n => Tx`Dočekaj zoru bez pokvarene lampe: ${n} puta`, make:() => S.night >= 2 && slots.filter(s => s.lamp).length >= 5 ? [2, 1] : null},
+  safe: {r:1.1, t:n => Tx`Noći bez krađe: ${n}`, make:() => S.night >= 2 ? [2, 1] : null},
+  scare:{r:1,   t:n => Tx`Oteraj huligane: ${n}`, make:() => S.night >= GANG_N && !S.gang.gone ? [4 + Math.min(8, Math.floor(S.night / 3)), 1] : null, off:() => S.gang.gone},
+  thief:{r:1.1, t:n => Tx`Uhvati lopove: ${n}`, make:() => S.night >= 2 ? [2 + Math.min(4, Math.floor(S.night / 5)), 1] : null},
+  order:{r:1,   t:n => Tx`Završi narudžbine: ${n}`, make:() => narOpen() ? [2, 1.2] : null},
+  five: {r:1.3, t:n => Tx`Završi narudžbine sa 5★: ${n}`, make:() => narOpen() && narF.done >= 2 ? [2, 1] : null},
+  pay:  {r:1,   t:n => Tx`Naplati od stanara ${fmtK(n)} $`, make:() => S.lastPay > 20 ? [Math.ceil(S.lastPay * 2.5 / 50) * 50, 1] : null},
+  night:{r:.7,  t:n => Tx`Dočekaj zoru: ${n} puta`, make:() => [2, .3]},
+};
+const ugNow = q => Math.min(q.n, UG_T[q.k].now ? UG_T[q.k].now() : q.p);
+function ugMake(skip) {
+  const U = S.ug, L = [];
+  for (const k in UG_T) { if (k === skip || U.q.some(q => q.k === k)) continue; const m = UG_T[k].make(); if (m) L.push({k, n:m[0], w:m[1]}); }
+  if (!L.length) return null; L.sort((a, b) => b.w - a.w);
+  const hot = L[0].w >= 2.5 && !U.q.some(q => q.hot); let c = L[0];
+  if (!hot) { let r = Math.random() * L.reduce((a, x) => a + x.w, 0); c = L.find(x => (r -= x.w) <= 0) || L[0]; }
+  const r = Math.max(40 + 12 * S.night, .18 * (S.lastPay || 0)) * UG_T[c.k].r * (hot ? 1.5 : 1);
+  return {k:c.k, n:c.n, p:0, r:Math.round(r / 10) * 10, hot:hot ? 1 : 0};
+}
+function ugInc(k, amt = 1) { for (const q of S.ug.q) if (q.k === k && !UG_T[k].now) q.p = Math.min(q.n, q.p + amt); }
+function ugDawn() {   // called at dawn, before the night's numbers are cleared
+  if (!ugBad()) ugInc("clean"); if (!S.nightTheft) ugInc("safe"); ugInc("pay", Math.round(S.led.pay || 0));
+}
+let ugT = 3;   // the light and power are counted first
+function ugTick(dt) {
+  ugT -= dt; if (ugT > 0) return; ugT = .5; const U = S.ug;
+  U.q = U.q.filter(q => !(UG_T[q.k].off && UG_T[q.k].off()));
+  while (U.q.length < 3) { const q = ugMake(U.last); if (!q) break; if (q.hot) U.q.unshift(q); else U.q.push(q); }
+  if (S.banner) return;   // one card at a time
+  const N = UG_LV[U.lv - 1];
+  if (N && U.done >= N.n && S.cover >= N.c) {
+    U.lv++; S.money += N.pay; S.led.bounty += N.pay; SFX.win();
+    for (let i = 0; i < 5; i++) burst(rnd(.2, .8) * W, rnd(.2, .8) * boundY(), ["#ffd84a", "#7ed39a", "#9cc8ee"][i % 3], 24, 130);
+    banner(Tx`Nivo kvarta ${U.lv}!`, Tx`Nagrada +${fmtK(N.pay)} $, a od sada ${ugPerk(U.lv)}.`); ugSeen(); save(); return;
+  }
+  const i = U.q.findIndex(q => ugNow(q) >= q.n); if (i < 0) return;
+  const q = U.q.splice(i, 1)[0]; U.done++; U.last = q.k; S.money += q.r; S.led.bounty += q.r; SFX.win();
+  banner(Tx("Zadatak kvarta ispunjen!"), Tx`${UG_T[q.k].t(q.n)} · +${fmtK(q.r)} $.` + (U.done === 1 ? " " + Tx("Novi te već čeka pod dugmetom sa peharom.") : "")); ugSeen(); save();
+}
+function ugSeen() { const d = dailyGet(); d.seen = false; dailySet(d); goalsDot(); }
+function drawUg() {
+  const U = S.ug, N = UG_LV[U.lv - 1], c = Math.floor(S.cover * 100);
+  const card = q => { const T = UG_T[q.k], v = ugNow(q), u = T.pc ? "%" : "", m = q.hot && T.make(), hot = m && m[1] >= 2.5; return `<div class="gl-task${hot ? " hot" : ""}"><div class="gl-tt"><span>${T.t(q.n)}</span><b>+${fmtK(q.r)} $</b></div><div class="gl-bar"><em style="width:${Math.round(v / q.n * 100)}%"></em></div><small>${fmtK(v)}${u} / ${fmtK(q.n)}${u}${hot ? " · " + Tx("ovo te sada najviše koči, pa vredi više") : ""}</small></div>`; };
+  return `<div class="gl-gift"><span>${Tx`Nivo kvarta ${U.lv}`}</span><small>${Tx`od ${UG_LV.length + 1}`}</small></div>` +
+    (N ? `<div class="gl-task"><div class="gl-tt"><span>${Tx`Na nivou ${U.lv + 1}: ${ugPerk(U.lv + 1)}`}</span><b>+${fmtK(N.pay)} $</b></div><div class="gl-bar"><em style="width:${Math.round((Math.min(1, U.done / N.n) + Math.min(1, S.cover / N.c)) * 50)}%"></em></div><small>${Tx`Zadaci kvarta ${Math.min(U.done, N.n)} / ${N.n} · svetlo ${c}% / ${Math.round(N.c * 100)}%`}</small></div>`
+      : `<p class="gl-note">${Tx("Ovo je najviši nivo kvarta. Zadaci i dalje donose novac.")}</p>`) +
+    `<b class="nar-h">${Tx("Zadaci kvarta")}</b>` + U.q.map(card).join("") +
+    (U.q.length ? U.sw === S.night ? "" : `<button type="button" class="ghost ug-sw">${Tx("Zameni poslednji zadatak (jednom za noć)")}</button>` : `<p class="gl-note">${Tx("Zadaci stižu čim igra krene.")}</p>`);
+}
+function ugLoad(d) {
+  const o = d && typeof d === "object" ? d : null, num = v => typeof v === "number" && isFinite(v) && v >= 0;
+  if (!o) { const done = Math.min(15, Math.floor(S.night * .8)); return {q:[], done, lv:1 + UG_LV.filter(l => done >= l.n).length, sw:0, last:""}; }   // an older game: the nights played count
+  return {q:(Array.isArray(o.q) ? o.q : []).filter(q => q && UG_T[q.k] && num(q.n) && q.n > 0 && num(q.p) && num(q.r)).slice(0, 3), done:num(o.done) ? o.done : 0, lv:num(o.lv) ? clamp(Math.floor(o.lv), 1, UG_LV.length + 1) : 1, sw:num(o.sw) ? o.sw : 0, last:String(o.last || "")};
+}
+$("glBody").addEventListener("click", e => { if (!e.target.closest(".ug-sw")) return; const U = S.ug, o = U.q.pop(); U.sw = S.night; const q = ugMake(o.k); U.q.push(q || o); SFX.click(); save(); goalsDraw(); });
+
+// ---------- Evening peak ("Večernji špic"): everybody cooks and watches TV at once; you may take the bet that the grid holds ----------
+// Offered by day, so there is time to get more power. That night the homes take extra power for SPIC.len seconds.
+// Holds: good money and reputation. More than SPIC.bad seconds of lamps without power or a blown fuse: a penalty.
+const SPIC = {from:3, chance:.35, start:10, len:40, bad:5};
+let spicX = 0;
+const spicOn = () => !!S.spic && S.phase === "night" && S.night >= S.spic.at && (S.nLen || NIGHT_LEN) - S.phaseT >= SPIC.start;
+const spicFree = () => Math.max(0, Math.round(genCap() - planPow()));
+function spicTick(dt) {
+  const P = S.spic;
+  if (!P) {
+    if (S.phase !== "day" || S.night < SPIC.from - 1 || S.spicCd >= S.night || S.dealOffer || S.phaseT > SEASON().day * .8) return;
+    S.spicCd = S.night;   // one chance a day
+    if (S.nextEv || (S.night + 1) % 5 === 0 || S.gala && S.gala.ok && S.gala.at <= S.night + 1 || Math.random() > SPIC.chance) return;
+    S.dealOffer = "spic"; return;
+  }
+  if (S.phase === "day") { if (S.night >= P.at) spicEnd(true); return; }
+  S.outAt = S.boAt = -1;   // that night only your own grid can let you down
+  if (!spicOn()) return;
+  if (!P.on) { P.on = 1; SFX.alarm(); banner(Tx("⚡ Večernji špic!"), Tx`Kuće troše još ${P.x} struje. Izdrži ${SPIC.len} s bez mraka.`); }
+  P.t -= dt; if (S.trip > 0 && !S.upsOn || S.overload || S.genHp <= 0) P.bad += dt;
+  if (P.bad > SPIC.bad) spicEnd(false); else if (P.t <= 0) spicEnd(true);
+}
+function spicEnd(ok) {
+  const P = S.spic; S.spic = null; S.spicCd = S.night + 1;   // at least a day without it
+  if (ok) { S.money += P.pay; S.led.bounty += P.pay; S.rep = Math.min(100, S.rep + 4); SFX.win(); banner(Tx("⚡ Mreža je izdržala!"), Tx`Nagrada +${fmtK(P.pay)} $ i ugled +4.`); }
+  else { const pen = Math.min(Math.floor(S.money), P.pen); S.money -= pen; S.led.mis = (S.led.mis || 0) + pen; S.rep = Math.max(0, S.rep - 4); SFX.fail(); banner(Tx("⚡ Mreža je popustila"), Tx`Penal −${fmtK(pen)} $ i ugled −4. Za sledeći špic pripremi više slobodne struje.`); }
+  save();
+}
+const spicDeal = () => { const pay = Math.round(Math.max(150 + 20 * S.night, .5 * (S.lastPay || 0)) / 10) * 10; return {at:S.night + 1, x:Math.max(4, Math.round(genCap() * .25)), pay, pen:Math.round(pay * .4 / 10) * 10, t:SPIC.len, bad:0, on:0}; };
+function spicShow() {
+  const el = $("deal"), P = spicDeal(), f = spicFree(); if (!el) { S.dealOffer = null; return; }
+  el.querySelector(".dn-t").textContent = Tx("⚡ Večernji špic");
+  el.querySelector(".gw-sub").textContent = Tx("Večeras svi kuvaju i gledaju utakmicu. Hoćeš da garantuješ da će mreža izdržati?");
+  el.querySelector(".dn-notes").innerHTML = [Tx`<b>Uslov:</b> kuće ${SPIC.len} s troše još ${P.x} struje, a lampe ne smeju da ostanu bez nje duže od ${SPIC.bad} s.`,
+    f >= P.x ? Tx`<b>Sada imaš:</b> ${f} slobodne struje, dovoljno je.` : Tx`<b>Sada imaš:</b> samo ${f} slobodne struje. Do noći kupi jači generator ili stavi štedljive sijalice.`,
+    Tx`<b>Ako izdrži:</b> +${fmtK(P.pay)} $. <b>Ako pukne:</b> penal −${fmtK(P.pen)} $.`].map(t => `<li>${t}</li>`).join("");
+  $("dealYes").textContent = Tx("Prihvati");
+  dealWas = S.paused; S.paused = true; setPauseLabel(); el.hidden = false; SFX.coin();
+}
+function spicClose(yes) {
+  $("deal").hidden = true; S.paused = dealWas; setPauseLabel(); S.dealOffer = null;
+  if (yes) { S.spic = spicDeal(); if (S.phase === "night") S.spic.at = S.night + 1; msg(Tx`Dogovoreno. Noćas kuće troše još ${S.spic.x} struje.`); } else msg(Tx("Odbio si špic, ništa ne gubiš."));
+  save();
+}
+const spicLabel = () => spicOn() ? Tx`⚡ Špic još ${Math.ceil(S.spic.t)} s: ${Math.round(S.load * 100)}% struje` : "";
+function spicLoad(d) { const num = v => typeof v === "number" && isFinite(v); return d && ["at", "x", "pay", "pen", "t", "bad"].every(k => num(d[k])) ? d : null; }
+
 // ---------- Investor offers: "keep the quarter lit like this and I will open my business here" ----------
 // From night 4 an investor sometimes offers a deal (only one at a time). Accept it, then meet the condition for N nights IN A ROW
 // before the deadline: a lit sign appears on a building, residents' pay brings a bit more every dawn, and one business earns ×2.
@@ -4983,6 +5100,7 @@ function dealDawn() {   // called at every dawn: progress of the accepted deal, 
 }
 let dealWas = false;
 function dealShow() {
+  if (S.dealOffer === "spic") return spicShow();
   if (String(S.dealOffer).startsWith("c:")) return ccShow();
   const D = DEALS.find(d => d.id === S.dealOffer), el = $("deal"); if (!D || !el) { S.dealOffer = null; return; }
   el.querySelector(".dn-t").textContent = `${D.ico} ${dealWho(D.id)}: ${dealName(D.id)}`;
@@ -4993,6 +5111,7 @@ function dealShow() {
   dealWas = S.paused; S.paused = true; setPauseLabel(); el.hidden = false; SFX.coin();
 }
 function dealClose(yes) {
+  if (S.dealOffer === "spic") return spicClose(yes);
   if (String(S.dealOffer).startsWith("c:")) return ccClose(yes);
   const D = DEALS.find(d => d.id === S.dealOffer); $("deal").hidden = true; S.paused = dealWas; setPauseLabel();
   if (D && yes) { S.deal = {id:D.id, ok:0, until:S.night + D.need + DEAL_EXTRA}; banner(Tx`Dogovoreno: ${dealName(D.id)}`, dealCond(D)); }
@@ -5747,7 +5866,7 @@ if (!calm) uprightAt(ctx, W / 2, LOCK_Y + 34, () => {   // a small card: name, w
   const sp = Math.round(S.sat * 100);
   const gl = MAP && S.goal >= 1 ? (S.auto ? Tx("Kvart radi sam") : Tx("Cilj: automatizuj kvart")) : S.goal === 0 ? Tx`Cilj: osvetli ceo kvart (${Math.floor(S.cover * 100)}%)` : S.goal === 1 ? Tx("Cilj: kupi stari kvart") : S.goal === 2 ? Tx`Cilj: osvetli i stari kvart (${Math.floor(S.cover * 100)}%)` : "";
   const wl0 = S.phase === "night" && S.tariff > 1 ? Tx("Skupa struja +40%") : "";
-  const wl = rushLabel() || evLabel() || (S.phase === "night" ? WX_LABEL() : "");
+  const wl = spicLabel() || rushLabel() || evLabel() || (S.phase === "night" ? WX_LABEL() : "");
   const hl = S.phase === "day" ? Tx("Dan: popravke −50%") : S.patrol ? Tx("Patrola obilazi kvart…") : S.calm > 0 ? Tx`Mirno još ${fmtT(S.calm)}` : S.night < GANG_N ? Tx("Huligani dolaze od 2. noći") : BL && S.night === 1 && S.phase === "night" ? (MAP && (isMy(MAP) || IZM) ? Tx`Težina ${BL + 1}: banda te već zna` : Tx`Težina Borče ${BL + 1}: banda te već zna`) : "";
   let ly;
   if (compact) {
@@ -5968,7 +6087,7 @@ for (const id of ["upPlot", "upPatrol", "upCop"]) $(id).addEventListener("click"
 setInterval(() => { if (S.started && !S.paused) save(); }, 4000);
 window.__game = {freeSpot, yardOk, PARKS, MSEG, XS, get MAP() { return MAP; }, spawnThief, CARS, get thieves() { return thieves; }, S, slots, houses, FIXTURES, BULBS, ROUTES, combo, computeCover, moodOf, districtTone, step, routeOpen, spawnHood, scare, tapSlot, save, readSave, load,
   view: () => ({VZ, VX, VY, VSH:VSH(), VH:VH(), W, cssW, PW:pbox().w, ISO}), proj, toWorld, cv2scr, scr2cv, setView: (z, x, y) => setView(z, x, y),
-  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, get strays() { return strays; }, walkers, vDim, vOff, addVan, spawnCar, startPatrol, buyCop, get copCar() { return copCar; }, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg, narMake, narTick, narStart, narDone, narCalc, narF, narLv, narShow, NAR_F, NAR_B, NAR_C, narVanBuy, narAway, galaMake, galaTick, galaCheck, galaRoute, galaShow, GALA, HQ, showAt, DEPR, setPhase:p => { S.phase = p; S.dark = p === "night" ? .78 : .12; }};
+  get hoods() { return hoods; }, get zones() { return zones; }, get jobs() { return jobs; }, get traffic() { return traffic; }, get peds() { return peds; }, get vans() { return vans; }, get strays() { return strays; }, walkers, vDim, vOff, addVan, spawnCar, startPatrol, buyCop, get copCar() { return copCar; }, spawnBoss, spawnSab, colGive, planHard, hardLv, genWarn, izDone, drawBg, narMake, narTick, narStart, narDone, narCalc, narF, narLv, narShow, NAR_F, NAR_B, NAR_C, narVanBuy, ugMake, ugTick, spicTick, spicDeal, ugPerk, UG_T, UG_LV, genCap, goalsOpen, narAway, galaMake, galaTick, galaCheck, galaRoute, galaShow, GALA, HQ, showAt, DEPR, setPhase:p => { S.phase = p; S.dark = p === "night" ? .78 : .12; }};
 
 
 // ---------- Map zoom (every map): two fingers pinch and move, one finger or the mouse moves the map, mouse wheel, + − and ⤢ ----------
@@ -6189,7 +6308,7 @@ function frame(now) {
   const dt = Math.min(.15, (now - last) / 1000); last = now;   // a slow frame no longer slows the game down: it runs in steps of at most 50 ms
   const hold = S.paused || (tut && !TUT[tut.i].wait && !TUT[tut.i].run);   // the game stands still while the tutorial explains
   if (hold) step(0); else for (let r = dt; r > 1e-6; r -= .05) step(Math.min(.05, r));
-  tutTick(dt); hintTick(dt); dailyTick(dt); achTick(dt); presHint(dt); if (S.started && !tut && (!S.paused || shopPaused)) { firmTick(dt); rushTick(dt); narTick(dt); } if (!hold) { mgrTick(dt); reqTick(dt); }
+  tutTick(dt); hintTick(dt); dailyTick(dt); achTick(dt); presHint(dt); if (S.started && !tut && (!S.paused || shopPaused)) { firmTick(dt); rushTick(dt); narTick(dt); if (!S.paused) { ugTick(dt); spicTick(dt); } } if (!hold) { mgrTick(dt); reqTick(dt); }
   ambT -= dt; if (ambT <= 0) { AMB.update(.2 - ambT); ambT = .2; }
   autoT -= dt; if (autoT <= 0) { autoT = 15; if (S.started && !hold) save(); }   // autosave every 15 s of play
   galaCamMove(); render();
