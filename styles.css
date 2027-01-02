@@ -442,3 +442,26 @@ body.placing .nar-btn,body.placing .next-q{visibility:hidden}
 @media (max-width:899px){.bulb-pick{left:6px;right:54px;width:auto;transform:none;bottom:8px;padding:6px} .bulb-pick.bp-up{top:6px} .bp-row{gap:4px} .bp-t b{font-size:17px} .bp-t span{font-size:11.5px} .bp-row b{font-size:13px} .bp-row span{font-size:11px}}
 @media (max-width:440px){.placebar{gap:4px} .placebar button{min-width:38px;padding:0 4px;font-size:18px} .placebar .go{font-size:18px;min-width:0} .placebar .x{font-size:14px;padding:0 6px}}   /* phone: "Otkaži" was cut off at the edge */
 @media (max-width:380px){.placebar button{min-width:34px} .placebar .go{font-size:16px} .placebar .x{font-size:12.5px;padding:0 4px;flex:0 0 auto}}
+/* Calmer shop: sections fold by their title, bought and locked upgrades wait in folded rows, long notes only on the chosen lamp */
+.sec-ups>h2{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:40px;margin:0;cursor:pointer;color:var(--ink)}
+.sec-ups>h2::after{content:"−";flex:0 0 auto;width:24px;text-align:center;color:var(--sodium);font-size:20px;letter-spacing:0} .sec-ups.folded>h2::after{content:"+"}
+.sec-ups>h2 .firm-mode{margin-left:auto}
+.sec-ups.can>h2::before{content:"";order:1;width:8px;height:8px;border-radius:50%;background:var(--good);margin-left:auto} .sec-ups.can>h2::after{order:2}
+.sec-ups.folded{border-bottom:1px solid var(--line)} .sec-ups.folded>:not(h2),.sec-ups.folded>h2 .firm-mode{display:none}
+.up-grp{margin-top:6px;border:1px solid var(--line);border-radius:10px;padding:0 10px} .up-grp[open]{padding-bottom:10px}
+.up-grp summary,.rules summary{min-height:40px;display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--muted);font-weight:600;font-size:14px;list-style:none}
+.up-grp summary::-webkit-details-marker,.rules summary::-webkit-details-marker{display:none}
+.up-grp summary::after,.rules summary::after{content:"+";margin-left:auto;color:var(--sodium);font-size:18px} .up-grp[open] summary::after,.rules[open] summary::after{content:"−"}
+.up-grp summary i{font-style:normal;min-width:20px;height:20px;line-height:20px;border-radius:10px;background:rgba(255,255,255,.08);font-size:12px;text-align:center}
+.up-grp .up:disabled{opacity:.7}
+.rules{padding:0 12px} .rules[open]{padding-bottom:10px}
+/* switches look like settings, not like things to buy; the tender is only news */
+#upHeat,#upDispatch:has(.sw),#upSvcBulb{background:transparent;border-style:dashed} #upTender{background:transparent;border-color:transparent;cursor:default}
+#zEye .svg-ico{width:22px;height:22px}
+#zEye[aria-pressed="true"]{border-color:var(--sodium);color:var(--sodium)}
+body.calm .nar-btn,body.calm .next-q{display:none}
+@media (min-width:900px){body.calm .app{grid-template-columns:minmax(0,1fr)} body.calm .side{display:none}}
+body.side-off .up-grp,.sec-ups[hidden]{display:none!important}
+@media (max-width:899px){body:not(.shop-open) .up-grp{display:none}}
+.tool:not([aria-pressed="true"]) .st{max-height:2.6em;overflow:hidden}
+.side{grid-auto-rows:max-content}   /* the info box at the bottom keeps its full height */

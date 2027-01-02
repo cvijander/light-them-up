@@ -1432,7 +1432,7 @@ function figAt(p, touch) {
 
 cv.addEventListener("pointerdown", e => {
   e.preventDefault();
-  const p = toWorld(e); if (e.pointerType === "mouse") S.hover = p;
+  const p = toWorld(e); if (e.pointerType === "mouse") S.hover = p; else S.tapAt = {x:p.x, y:p.y, t:performance.now()};
   if (S.paused) return;
   if (S.tool === "pbox") { placePbox(p); return; }
   if (S.tool === "ad") { adTap(p); return; }
@@ -2711,6 +2711,36 @@ function setUp(el, title, desc, cost) {
   setH(el, h);
   el.disabled = cost == null; el.classList.toggle("cant", cost != null && !can);
 }
+// The Shop shows what can be bought now. Bought and locked upgrades wait in two folded rows under the list, whole sections fold by their title.
+const UPG = (() => {
+  const end = document.querySelector(".side .rules"), mk = name => { const d = document.createElement("details"); d.className = "up-grp sec-done"; d.hidden = true; d.innerHTML = `<summary>${name} <i></i></summary><div class="ups"></div>`; end.before(d); return d; };
+  const list = [...document.querySelectorAll(".sec-ups > .ups > .up")]; list.forEach((e, i) => { e._ord = i; e._box = e.parentNode; });
+  return {list, own:mk(Tx("Kupljeno")), lock:mk(Tx("Zaključano"))};
+})();
+let upTap = -1e9; $("side").addEventListener("pointerdown", () => { upTap = performance.now(); });
+function upGroup(now) {
+  if (!now && performance.now() - upTap < 1500) return;   // nothing moves right after a tap, so a second tap never lands on another button
+  for (const e of UPG.list) {
+    const t = (e.querySelector("span:last-child") || e).textContent, k = e.id === "upGenFix" ? "" : t === Tx("Zaključano") || t.startsWith("🔒") ? "lock" : e.disabled && (t === Tx("Kupljeno") || t === Tx("Maksimum")) ? "own" : "";
+    const to = k ? UPG[k].lastChild : e._box; if (e.parentNode !== to) to.insertBefore(e, [...to.children].find(c => c._ord > e._ord) || null);
+  }
+  for (const d of [UPG.own, UPG.lock]) { const n = [...d.lastChild.children].filter(e => !e.hidden).length, i = d.querySelector("summary i"); d.hidden = !n; if (i.textContent !== String(n)) i.textContent = n; }
+  for (const sec of SECS) { const u = sec.querySelector(".ups"); if (u) sec.hidden = !sec.querySelector("p") && ![...u.children].some(e => !e.hidden); }
+}
+const FOLDS = (() => { try { return JSON.parse(localStorage.getItem("lightThemUp.folds")) || {}; } catch (e) { return {}; } })();   // {"sec-ads": 1 folded, 0 open}
+const foldKey = sec => ["sec-firms", "sec-ads", "sec-inv", "sec-pow", "sec-crew", "sec-town", "sec-fin"].find(c => sec.classList.contains(c));
+function foldSet(sec, on, keep) {
+  sec.classList.toggle("folded", on); sec.querySelector("h2").setAttribute("aria-expanded", String(!on));
+  if (keep) { FOLDS[foldKey(sec)] = on ? 1 : 0; try { localStorage.setItem("lightThemUp.folds", JSON.stringify(FOLDS)); } catch (e) {} }
+}
+const SECS = [...document.querySelectorAll(".sec-ups")];
+for (const sec of SECS) {
+  const h = sec.querySelector("h2"), k = foldKey(sec); h.tabIndex = 0; h.setAttribute("role", "button");
+  const go = e => { if (e.target.closest("button")) return; if (e.type === "keydown") { if (e.key !== "Enter" && e.key !== " ") return; e.preventDefault(); e.stopPropagation(); } foldSet(sec, !sec.classList.contains("folded"), true); };
+  h.addEventListener("click", go); h.addEventListener("keydown", go);
+  foldSet(sec, FOLDS[k] != null ? !!FOLDS[k] : k !== "sec-firms" && k !== "sec-pow");
+}
+function foldDots() { for (const sec of SECS) sec.classList.toggle("can", sec.classList.contains("folded") && !!sec.querySelector(".up:not(.cant):not(:disabled):not([hidden]), .firm-btns button:not(.cant):not(:disabled)")); }   // folded, but something in it can be bought now
 let lastSub = false, lastLm = 0;
 const fmtT = t => Math.floor(t / 60) + ":" + String(Math.floor(t % 60)).padStart(2, "0");
 function updateUI() {
@@ -2814,6 +2844,7 @@ function updateUI() {
   if (MAP) { setUp($("upPlot"), S.auto ? Tx("Kvart radi sam") : Tx("Automatizuj kvart"), S.auto ? Tx`+${S.autoRate || 0} $ svake zore u drugim kvartovima` : S.goal >= 1 ? Tx("Kvart radi sam, a ti prelaziš u susedni") : Tx`Prvo osvetli 90% ulica (sad ${Math.floor(S.cover * 100)}%)`, autoCost());
     if (S.auto) { const e = $("upPlot"); e.disabled = false; e.classList.remove("cant"); e.querySelector("span:last-child").textContent = Tx("Izaberi kvart"); } else if (S.goal < 1) $("upPlot").classList.add("cant"); }
   else setUp($("upPlot"), Tx("Stari kvart"), S.unlocked ? Tx("Kupljen, jug mape") : Tx("Novi plac na jugu, 10 mesta"), S.unlocked ? null : PLOT_COST);
+  upGroup(); foldDots();
   $("fScared").textContent = S.scared; $("fBroken").textContent = S.broken; $("fHoods").textContent = hoods.filter(h => h.state !== "flee").length;
   const any = [S.genHp < .6 ? genFixCost() : null, GEN_COST[S.genLv], VAN_COST[svcN() - 1], narOpen() && NAR_VAN[S.nar.vans] && narLv() >= NAR_VAN[S.nar.vans].lv ? NAR_VAN[S.nar.vans].cost : null, SPEED_COST[S.speedLv], MAP ? (S.goal >= 1 && !S.auto ? autoCost() : null) : S.unlocked ? null : PLOT_COST,
     S.genLv >= 3 ? TRAFO_COST[S.trafo || 0] : null, S.unlocked && !S.solar ? SOLAR_COST : null, S.ups ? null : UPS_COST, S.dispatch ? null : DISPATCH_COST,
@@ -3798,7 +3829,8 @@ function genWarnClose(shop, go) {
   if (go && p && !p.s.job) order(p.s, "install", p.m, p.cost, true);
   if (!shop) return;
   if (mq.matches) setShop(true); else setSide(false);
-  const b = $("upGen"); setTimeout(() => { b.scrollIntoView({block:"center"}); b.classList.add("tut-hi"); setTimeout(() => b.classList.remove("tut-hi"), 5000); }, 300);
+  foldSet($("upGen").closest(".sec"), false); upGroup(true);
+  const b = $(GEN_COST[S.genLv] != null ? "upGen" : "upTrafo"); setTimeout(() => { b.scrollIntoView({block:"center"}); b.classList.add("tut-hi"); setTimeout(() => b.classList.remove("tut-hi"), 5000); }, 300);
 }
 
 // ---------- "While you were away": a short report when the player comes back after 5+ minutes ----------
@@ -4147,7 +4179,10 @@ function signAt(x, y, t, bg, line, col) {
 // All the signs (businesses, investors, rivals, contracts) are laid out together on screen, so they never cover each other:
 // a sign that would overlap one already placed moves up or down a step, and a thin line leads back to its building.
 let signQ = null;
-function signAdd(x, y, t, bg, line, col) { if (signQ) signQ.push({x, y, t, bg, line, col}); else signAt(x, y, t, bg, line, col); }
+// A sign with a short form shows only that (icon and number); the whole name comes under the mouse, or for a few seconds after a tap.
+function signAdd(x, y, t, bg, line, col, short) {
+  if (short) { const at = S.hover || (S.tapAt && performance.now() - S.tapAt.t < 4500 ? S.tapAt : null), a = at && proj(at.x, at.y), b = proj(x, y), d = Math.max(26, 30 / pxPerU()); if (!a || Math.abs(a.x - b.x) > d || Math.abs(a.y - b.y + 8) > d) { if (pxPerU() < 1.15) return; t = short; } }   // seen from far away: no small signs at all
+  if (signQ) signQ.push({x, y, t, bg, line, col}); else signAt(x, y, t, bg, line, col); }
 function drawSigns() {
   signQ = []; drawFirms(); drawDealsQ(); drawCC(); drawNar(); drawGalaSigns(); const Q = signQ; signQ = null;
   const zf = Math.max(1, 1.05 / pxPerU()), hh = 17 * zf, done = [];
@@ -4172,10 +4207,10 @@ function drawFirms() {
   for (const F of FIRMS) { const f = S.firm && S.firm[F.id]; if (!f || !f.n) continue;
     if (!S.firmHouse || S.firmHouse[F.id] == null) firmHost(F.id);   // businesses bought before the signs existed
     const h = houses[S.firmHouse[F.id]]; if (!h || !hOn(h)) continue;
-    signAdd(h.cx, h.cy, `${FIRM_ICO[F.id] || "🏪"} ${firmShort(F.id)} ${f.n}`, "rgba(6,18,34,.9)", "#6fc3ff", "#d6efff"); }
+    signAdd(h.cx, h.cy, `${FIRM_ICO[F.id] || "🏪"} ${firmShort(F.id)} ${f.n}`, "rgba(6,18,34,.9)", "#6fc3ff", "#d6efff", `${FIRM_ICO[F.id] || "🏪"} ${f.n}`); }
   for (const R of RIVALS) { const st = S.rivals && S.rivals[R.id], id = S.rivalHouse && S.rivalHouse[R.id], h = id != null && houses[id];
     if (!h || !(S.rival && S.rival.id === R.id || st === "buy")) continue;
-    if (st === "buy") signAdd(h.cx, h.cy, `${R.ico} ${rivalName(R.id).toUpperCase()} · ${Tx("TVOJE")}`, "rgba(30,20,6,.9)", "#ffd84a", "#ffe9a8");
+    if (st === "buy") signAdd(h.cx, h.cy, `${R.ico} ${rivalName(R.id).toUpperCase()} · ${Tx("TVOJE")}`, "rgba(30,20,6,.9)", "#ffd84a", "#ffe9a8", R.ico);
     else signAdd(h.cx, h.cy, `${R.ico} ${rivalName(R.id).toUpperCase()} −30%`, "rgba(40,8,8,.9)", "#ff6b5a", "#ffd0c8"); }
 }
 
@@ -4301,7 +4336,7 @@ function ccPos(id) {
 function drawCC() {
   for (const C of CC) { const c = S.cc && S.cc[C.id]; if (!c) continue; const p = ccPos(C.id);
     const t = p.a === "←" ? `${p.a} 🏙️ ${ccName(C.id).toUpperCase()} ${c.lv}★` : `🏙️ ${ccName(C.id).toUpperCase()} ${c.lv}★ ${p.a}`;
-    signAdd(p.x, p.y + 10, t, "rgba(14,16,40,.92)", "#8f9cff", "#dfe3ff"); }
+    signAdd(p.x, p.y + 10, t, "rgba(14,16,40,.92)", "#8f9cff", "#dfe3ff", p.a === "←" ? `← 🏙️ ${c.lv}★` : `🏙️ ${c.lv}★ ${p.a}`); }
 }
 let ping = null;   // a pulsing ring where "Pokaži" pointed
 function drawPing() {
@@ -4657,7 +4692,7 @@ $("narBody").addEventListener("click", e => {
   if (b.classList.contains("nar-open")) { const c = $("narBody").querySelector(".nar-o.on"); if (c) c.scrollIntoView({block:"start"}); }
 });
 function drawNar() {   // while the crew works at a customer in your quarter, a sign over the building shows how far they are
-  for (const w of S.nar.work) { const h = w.h != null && houses[w.h]; if (h && hOn(h)) signAdd(h.cx, h.cy, `🔧 ${narC(w.c).name.toUpperCase()} ${Math.floor(w.p / w.t * 100)}%`, "rgba(6,28,20,.92)", "#7ed39a", "#d8f5e1"); }
+  for (const w of S.nar.work) { const h = w.h != null && houses[w.h]; if (h && hOn(h)) signAdd(h.cx, h.cy, `🔧 ${narC(w.c).name.toUpperCase()} ${Math.floor(w.p / w.t * 100)}%`, "rgba(6,28,20,.92)", "#7ed39a", "#d8f5e1", `🔧 ${Math.floor(w.p / w.t * 100)}%`); }
 }
 function narLoad(d) {   // a save from before orders, or a damaged one, starts with an empty board
   const n = DEFAULTS().nar, o = d && typeof d === "object" ? d : {}, num = v => typeof v === "number" && isFinite(v);
@@ -4975,7 +5010,7 @@ function dealUI() {
 }
 function drawDealsQ() {   // a lit sign on every building an investor opened
   if (!S.deals) return;
-  for (const D of DEALS) { const id = S.deals[D.id]; const h = id != null && houses[id]; if (h) signAdd(h.cx, h.cy, `${D.ico} ${dealName(D.id).toUpperCase()}`, "rgba(30,20,6,.9)", "#ffd84a", "#ffe9a8"); }
+  for (const D of DEALS) { const id = S.deals[D.id]; const h = id != null && houses[id]; if (h) signAdd(h.cx, h.cy, `${D.ico} ${dealName(D.id).toUpperCase()}`, "rgba(30,20,6,.9)", "#ffd84a", "#ffe9a8", D.ico); }
 }
 function drawDeals() {
   if (!S.deals) return;
@@ -5435,6 +5470,8 @@ function drawGen0() {
   ctx.fillStyle = col; ctx.shadowColor = col; ctx.shadowBlur = 10; ctx.beginPath(); ctx.arc(16, 127, 4, 0, 6.28); ctx.fill(); ctx.shadowBlur = 0;
   if (S.phase === "night" && (L > 1 || S.trip > 0) && Math.random() < .25) burst(rnd(12, 46) + GOFF.x, rnd(120, 160) + GOFF.y, "#ffd37a", 2, 60);
 }
+let calm = false;   // the eye button: only the town, without badges, signs, notes and the side panel
+$("zEye").onclick = () => { calm = !calm; document.body.classList.toggle("calm", calm); $("zEye").setAttribute("aria-pressed", String(calm)); SFX.click(); };
 function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = "#05070f"; ctx.fillRect(0, 0, cv.width, cv.height);
   { const k = VZ / bgV.z, ox = (bgV.x - VX) * sc * VZ - cv.width * BGM * k, oy = (bgV.y - VY) * sc * VZ - cv.height * BGM * k;   // copy only the part of the map picture that is on the screen
@@ -5611,7 +5648,10 @@ function render() {
   // labels: life % and mood face
   ctx.textAlign = "center"; ctx.font = "600 11px Barlow, sans-serif";
   // Badges never overlap: problem lamps first, then the weakest. Zoomed far out, only lamps that need you get a badge.
-  const far = pxPerU() < 1.15, keep = S.sel || S.pending, cand = [];
+  // Otherwise too, a healthy lamp is quiet (Borko: too much information): its badge comes under the mouse, after a tap, with the
+  // bulb tool in hand for every worn lamp. With only a few lamps (the intro) all of them keep their badges.
+  const far = pxPerU() < 1.15, keep = S.sel || S.pending, cand = [], hovL = S.hover && slotAt(S.hover, hitR()), nL = slots.reduce((a, s) => a + (s.lamp && avail(s) ? 1 : 0), 0);
+  const few = nL <= 6, noPow = nL > 8 && slots.reduce((a, s) => a + (s.lamp && avail(s) && s.lamp.state === "ok" && !s.lamp.powered ? 1 : 0), 0) > nL / 2;   // noPow: a power cut, one look at the map says it, no need for 50 labels
   for (const s of slots) {
     if (!avail(s)) continue;
     if (s.job) { const pulse = 7 + Math.sin(performance.now() / 160) * 2; ctx.strokeStyle = "#f1c453"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(s.x, s.y, pulse + 3, 0, 6.28); ctx.stroke(); }
@@ -5623,11 +5663,14 @@ function render() {
     else if (!L.powered) { txt = Tx("bez struje"); col = "#8f98ae"; }
     else { const lv = wearLv(L); txt = pct + "%" + (lv >= 3 ? "!" : ""); col = WEAR_COL[lv]; }
     { const sw = swapTag(s); if (sw) txt += " · " + sw; }   // the price of a new bulb, surcharge included, shown before the tap
-    if (L.state === "ok" && L.powered) { ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(s.x - 9, s.y + 7, 18, 2.5); ctx.fillStyle = col; ctx.fillRect(s.x - 9, s.y + 7, 18 * L.life, 2.5); }
+    const sel = s === keep || s === hovL;
+    if (L.state === "ok" && L.powered && (sel || few || wearLv(L) > 0)) { ctx.fillStyle = "rgba(255,255,255,.12)"; ctx.fillRect(s.x - 9, s.y + 7, 18, 2.5); ctx.fillStyle = col; ctx.fillRect(s.x - 9, s.y + 7, 18 * L.life, 2.5); }
     const mood = L.mood ?? moodOf(s, L.m)[0], bad = L.state !== "ok" || !L.powered || pct <= 20 || mood < 0;
-    if (far && s !== keep) { if (!bad || !L.powered) continue;   // far out: no power is already on the top bar
+    if (calm) continue;
+    if (!sel && !few && (L.state === "ok" && !L.powered ? noPow : !bad && !(S.tool === "bulb" && wearLv(L) > 0))) continue;
+    if (far && !sel) { if (!bad || !L.powered) continue;   // far out: no power is already on the top bar
       if (L.state === "broken") txt = "✕"; }   // and short badges
-    cand.push({s, txt, col, mood:far && mood >= 0 && s !== keep ? null : mood, pr:(s === keep ? -1e3 : 0) + (bad ? 0 : 500) + pct});
+    cand.push({s, txt, col, mood:mood >= 0 && !sel && (far || !few) ? null : mood, pr:(sel ? -1e3 : 0) + (bad ? 0 : 500) + pct});
   }
   cand.sort((a, b) => a.pr - b.pr); const placed = [];
   for (const {s, txt, col, mood} of cand) {
@@ -5638,10 +5681,10 @@ function render() {
       ctx.fillStyle = col; ctx.fillText(txt, s.x - fw, ty);
       if (mood != null) face(s.x + tw / 2, ty - 3.5, mood); });
   }
-  for (const k in ZONES2) { const z = ZONES2[k], r = z.r, own = S[z.key];   // zone names, above the houses and the badges, readable when zoomed out
+  if (!calm) for (const k in ZONES2) { const z = ZONES2[k], r = z.r, own = S[z.key];   // zone names, above the houses and the badges, readable when zoomed out
     ctx.font = "700 12px Barlow Condensed, sans-serif"; ctx.textAlign = "center"; const t = k === "ind" ? (own ? Tx("INDUSTRIJA") : Tx`Industrija ${z.cost} $`) : own ? z.name.toUpperCase() : `${z.name} · ${z.cost} $`, tw = ctx.measureText(t).width + 8, [lx, ly] = zoneLabelAt(k, r, tw);
-    uprightAt(ctx, lx, ly, () => { const zf = Math.max(1, 1.1 / pxPerU()); ctx.translate(lx, ly); ctx.scale(zf, zf); ctx.translate(-lx, -ly); ctx.fillStyle = "rgba(8,10,20,.78)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2 - 2, ly - 11, tw + 4, 15, 7.5); ctx.fill(); ctx.fillStyle = own ? "#e7dcc4" : "#f1c453"; ctx.fillText(t, lx, ly); }); }
-  drawSigns(); drawPing();
+    uprightAt(ctx, lx, ly, () => { const zf = Math.max(1, 1.1 / pxPerU()); ctx.translate(lx, ly); ctx.scale(zf, zf); ctx.translate(-lx, -ly); if (!own) { ctx.fillStyle = "rgba(8,10,20,.78)"; ctx.beginPath(); ctx.roundRect(lx - tw / 2 - 2, ly - 11, tw + 4, 15, 7.5); ctx.fill(); } ctx.fillStyle = own ? "rgba(207,213,223,.6)" : "#f1c453"; ctx.fillText(t, lx, ly); }); }   // your own zone: plain quiet text like PARK, an offer stands out
+  if (!calm && !(S.pending && !S.pending.lamp)) drawSigns(); drawPing();   // while you choose a spot for a lamp, the signs step aside
   if (!S.tips.thiefTag) for (const t of thieves) if (!t.gone && !t.sab) {   // only the very first thief gets a name tag (drawn with the badges, above the dark), so the player discovers him; later thieves sneak in the dark
     const lb = Tx`LOPOV · dodirni ga +${THIEF.reward} $`, h = 22 * Math.max(1.5, 22 / (20 * pxPerU())) + 6;
     ctx.font = "700 11px Barlow, sans-serif"; ctx.textAlign = "center"; const tw = ctx.measureText(lb).width + 12, ty = t.y + UPV.y * h, tx = t.x + UPV.x * h;
@@ -5667,7 +5710,7 @@ function render() {
   const hov = S.hover && slotAt(S.hover, hitR());
   const target = S.tool ? S.pending || hov : hov || S.sel;
   const lampTool = toolModel();
-  if (lampTool) for (const s of slots) if (isOn(s)) { ctx.strokeStyle = "rgba(255,255,255,.16)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(s.x, s.y, lr(s) * LIGHT_K, 0, 6.28); ctx.stroke(); }
+  if (lampTool && target && !target.lamp) for (const s of slots) if (isOn(s) && s !== target && Math.hypot(s.x - target.x, s.y - target.y) < (lr(s) + lampTool.r) * LIGHT_K) { ctx.strokeStyle = "rgba(255,255,255,.16)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(s.x, s.y, lr(s) * LIGHT_K, 0, 6.28); ctx.stroke(); }
   if (target && avail(target) && S.tool !== "ref") {
     ctx.strokeStyle = "rgba(255,255,255,.7)"; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(target.x, target.y, 11, 0, 6.28); ctx.stroke();
     if (lampTool && !target.job && (!target.lamp || target.lamp.m.f !== lampTool.f)) drawRadar(target, lampTool);
@@ -5679,9 +5722,12 @@ function render() {
     ctx.strokeStyle = "rgba(241,196,83,.14)"; ctx.lineWidth = 6;
     for (let x = -300; x < W; x += 28) { ctx.beginPath(); ctx.moveTo(x, H); ctx.lineTo(x + 285, LOCK_Y); ctx.stroke(); }
     ctx.strokeStyle = "#8a7a4a"; ctx.lineWidth = 2; ctx.setLineDash([8, 6]); ctx.beginPath(); ctx.moveTo(0, LOCK_Y); ctx.lineTo(W, LOCK_Y); ctx.stroke(); ctx.setLineDash([]);
-    uprightAt(ctx, W / 2, LOCK_Y + 34, () => {   // both lines stand up together, so they never overlap
-      ctx.textAlign = "center"; ctx.fillStyle = "#ece6d6"; ctx.font = "700 32px Barlow Condensed, sans-serif"; ctx.fillText(Tx("STARI KVART"), W / 2, LOCK_Y + 34);
-      ctx.fillStyle = "#ffc882"; ctx.font = "500 17px Barlow, sans-serif"; ctx.fillText(Tx`Voli klasično svetlo · ${PLOT_COST} $ u Prodavnici`, W / 2, LOCK_Y + 60); });
+if (!calm) uprightAt(ctx, W / 2, LOCK_Y + 34, () => {   // a small card: name, what it likes, price
+      const x = W / 2, y = LOCK_Y + 34, a = Tx("STARI KVART"), b = Tx("Voli klasično svetlo"), c = `${PLOT_COST} $`, F1 = "700 17px Barlow Condensed, sans-serif", F2 = "500 11px Barlow, sans-serif", F3 = "700 13px Barlow Condensed, sans-serif";
+      ctx.font = F1; const wa = ctx.measureText(a).width; ctx.font = F2; const wb = ctx.measureText(b).width; ctx.font = F3; const wc = ctx.measureText(c).width + 14, wl = Math.max(wa, wb), w = wl + wc + 34, x0 = x - w / 2;
+      ctx.fillStyle = "rgba(8,10,20,.55)"; ctx.beginPath(); ctx.roundRect(x0, y - 20, w, 40, 10); ctx.fill();
+      ctx.textAlign = "left"; ctx.fillStyle = "#ece6d6"; ctx.font = F1; ctx.fillText(a, x0 + 12, y - 2); ctx.fillStyle = "rgba(255,200,130,.85)"; ctx.font = F2; ctx.fillText(b, x0 + 12, y + 13);
+      ctx.fillStyle = "rgba(241,196,83,.16)"; ctx.beginPath(); ctx.roundRect(x0 + w - wc - 10, y - 10, wc, 20, 10); ctx.fill(); ctx.textAlign = "center"; ctx.font = F3; ctx.fillStyle = "#f1c453"; ctx.fillText(c, x0 + w - wc / 2 - 10, y + 4.5); });
   }
   ctx.textAlign = "center";
   for (const f of floats) {
@@ -5694,12 +5740,12 @@ function render() {
   // badges (faded while choosing a lamp, so the top of the map stays clear)
   ctx = octx; ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ocv.width, ocv.height);   // flat overlay: not leaned back
   const osc = ocv.width / W, UK = badgeK(), UW = W / UK; ctx.setTransform(osc * UK, 0, 0, osc * UK, 0, 0);
-  ctx.globalAlpha = S.tool ? (MAP ? .85 : .12) : 1;
-  ctx.font = "600 13px Barlow, sans-serif"; ctx.textAlign = "left";
-  const compact = UW < 520;   // phone: one thin row of small chips, so the map stays free
+  const compact = UW < 520;
+  ctx.globalAlpha = calm ? 0 : !S.tool ? 1 : MAP ? .85 : ISO && !compact ? 1 : 0;   // computer, isometric: the corners are empty anyway; elsewhere the notes step aside completely, half-visible text was only noise
+  ctx.font = "600 13px Barlow, sans-serif"; ctx.textAlign = "left";   // phone: one thin row of small chips, so the map stays free
   const toneLine = d => { const t = districtTone(d); return t.tones.size === 0 ? null : t.tone ? [Tx`${d === "novi" ? Tx("Kvart") : Tx("Stari kvart")}: sve ${t.tone} svetlo +25%`, "#7ed39a"] : [Tx`${d === "novi" ? Tx("Kvart") : Tx("Stari kvart")}: mešano svetlo, bez bonusa`, "#f1c453"]; };
   const sp = Math.round(S.sat * 100);
-  const gl = MAP && S.goal >= 1 ? (S.auto ? Tx("Kvart radi sam") : Tx("Cilj: automatizuj kvart")) : S.goal === 0 ? Tx`Cilj: osvetli ceo kvart (${Math.floor(S.cover * 100)}%)` : S.goal === 1 ? Tx("Cilj: kupi stari kvart") : S.goal === 2 ? Tx`Cilj: osvetli i stari kvart (${Math.floor(S.cover * 100)}%)` : Tx("Svi ciljevi ispunjeni");
+  const gl = MAP && S.goal >= 1 ? (S.auto ? Tx("Kvart radi sam") : Tx("Cilj: automatizuj kvart")) : S.goal === 0 ? Tx`Cilj: osvetli ceo kvart (${Math.floor(S.cover * 100)}%)` : S.goal === 1 ? Tx("Cilj: kupi stari kvart") : S.goal === 2 ? Tx`Cilj: osvetli i stari kvart (${Math.floor(S.cover * 100)}%)` : "";
   const wl0 = S.phase === "night" && S.tariff > 1 ? Tx("Skupa struja +40%") : "";
   const wl = rushLabel() || evLabel() || (S.phase === "night" ? WX_LABEL() : "");
   const hl = S.phase === "day" ? Tx("Dan: popravke −50%") : S.patrol ? Tx("Patrola obilazi kvart…") : S.calm > 0 ? Tx`Mirno još ${fmtT(S.calm)}` : S.night < GANG_N ? Tx("Huligani dolaze od 2. noći") : BL && S.night === 1 && S.phase === "night" ? (MAP && (isMy(MAP) || IZM) ? Tx`Težina ${BL + 1}: banda te već zna` : Tx`Težina Borče ${BL + 1}: banda te već zna`) : "";
@@ -5711,7 +5757,7 @@ function render() {
     const tones = [MAP ? DIST0 : "novi", S.unlocked && !MAP ? "stari" : null].filter(Boolean).map(d => districtTone(d)).filter(t => t.tones.size);
     for (const t of tones) { const ok = !!t.tone, tx = ok ? "+25%" : "0%"; chips.push({w:ctx.measureText(tx).width + 26, draw:(x, y) => { ctx.fillStyle = ok ? "#7ed39a" : "#f1c453"; ctx.beginPath(); ctx.arc(x + 10, y + 10, 3.5, 0, 6.28); ctx.fill(); ctx.fillText(tx, x + 18, y + 15); }}); }   // same light colour bonus
     if (TOWN) { const t = `${cityName().slice(0, 14)} ${cityPctT()}%`; chips.push({w:ctx.measureText(t).width + 14, draw:(x, y) => { ctx.fillStyle = "#f1c453"; ctx.fillText(t, x + 7, y + 15); }}); }   // how much of the whole town is lit
-    if (S.goal !== 0 && S.goal !== 2) { const t = gl; chips.push({w:ctx.measureText(t).width + 14, draw:(x, y) => { ctx.fillStyle = "#f1c453"; ctx.fillText(t, x + 7, y + 15); }}); }
+    if (gl && S.goal !== 0 && S.goal !== 2) { const t = gl; chips.push({w:ctx.measureText(t).width + 14, draw:(x, y) => { ctx.fillStyle = "#f1c453"; ctx.fillText(t, x + 7, y + 15); }}); }
     if (raceLabel()) { const t = raceLabel(); chips.push({w:ctx.measureText(t).width + 14, draw:(x, y) => { ctx.fillStyle = "#9cc8ee"; ctx.fillText(t, x + 7, y + 15); }}); }
     const alert = [reqLabel(), wl, wl0, S.heat ? Tx("Toplotna mapa: crveno = nezadovoljni") : "", hl].find(Boolean);
     if (alert) chips.push({w:ctx.measureText(alert).width + 14, draw:(x, y) => { ctx.fillStyle = "#c9cfdb"; ctx.fillText(alert, x + 7, y + 15); }});
@@ -5719,16 +5765,16 @@ function render() {
     for (const c of chips) { if (x + c.w > UW - 6 && x > 6) { x = 6; y += 24; } ctx.fillStyle = "rgba(8,10,20,.78)"; ctx.beginPath(); ctx.roundRect(x, y, c.w, 20, 10); ctx.fill(); c.draw(x, y); x += c.w + 5; }
     ly = y + 22; S.hudB = (y + 24) * UK;
   } else {
-  const left = [toneLine(MAP ? DIST0 : "novi"), S.unlocked && !MAP ? toneLine("stari") : null, [Tx`Zadovoljstvo ${sp}% · nesrećni uz ${S.moodSad} lamp${S.moodSad === 1 ? "u" : "i"}`, sp > 60 ? "#7ed39a" : sp > 30 ? "#f1c453" : "#ff9d8f", true], TOWN ? [Tx`${cityName()}: osvetlio si ${cityPctT()}% grada`, "#f1c453"] : null].filter(Boolean);
+  const mixed = l => l && l[1] !== "#7ed39a" ? l : null;   // the light colour bonus is mentioned only while it is missing
+  const left = [mixed(toneLine(MAP ? DIST0 : "novi")), S.unlocked && !MAP ? mixed(toneLine("stari")) : null, [S.moodSad ? Tx`Zadovoljstvo ${sp}% · nesrećni uz ${S.moodSad} lamp${S.moodSad === 1 ? "u" : "i"}` : Tx`Zadovoljstvo ${sp}%`, sp > 60 ? "#7ed39a" : sp > 30 ? "#f1c453" : "#ff9d8f", true], TOWN ? [Tx`${cityName()}: osvetlio si ${cityPctT()}% grada`, "#f1c453"] : null].filter(Boolean);
   left.forEach(([t, c, f], i) => { const w2 = ctx.measureText(t).width + 16 + (f ? 16 : 0); ctx.fillStyle = "rgba(8,10,20,.8)"; ctx.fillRect(8, 8 + i * 26, w2, 22); if (f) face(22, 19 + i * 26, sp > 60 ? 1 : sp > 30 ? 0 : -1); ctx.fillStyle = c; ctx.fillText(t, f ? 32 : 16, 24 + i * 26); });
   ly = 8 + left.length * 26;
-  ctx.fillStyle = "rgba(8,10,20,.8)"; ctx.fillRect(8, ly, 160, 8); ctx.fillStyle = S.cover > .95 ? "#7ed39a" : "#f1c453"; ctx.fillRect(9, ly + 1, 158 * S.cover, 6);
   ctx.textAlign = "right";
   const rl = [gl, raceLabel(), reqLabel(), hl, wl, wl0, S.heat ? Tx("Toplotna mapa: crveno = nezadovoljni") : ""].filter(Boolean);
   const lw = left.map(([t, c, f]) => ctx.measureText(t).width + 16 + (f ? 16 : 0));   // on a narrow screen the right badges go under the left ones instead of over them
   const ro = rl.some((t, i) => ctx.measureText(t).width + 16 + (i < lw.length ? lw[i] : i === lw.length ? 160 : 0) + 24 > UW) ? ly + 14 - 8 : 0;
   S.hudB = Math.max(ly + 14, rl.length ? ro + 8 + rl.length * 26 : 0) * UK;   // where the top badges end (map width units), the banner goes under them
-  rl.forEach((t, i) => { const w2 = ctx.measureText(t).width + 16; ctx.fillStyle = "rgba(8,10,20,.8)"; ctx.fillRect(UW - 8 - w2, ro + 8 + i * 26, w2, 22); ctx.fillStyle = i ? "#c9cfdb" : "#f1c453"; ctx.fillText(t, UW - 16, ro + 24 + i * 26); });
+  rl.forEach((t, i) => { const w2 = ctx.measureText(t).width + 16; ctx.fillStyle = "rgba(8,10,20,.8)"; ctx.fillRect(UW - 8 - w2, ro + 8 + i * 26, w2, 22); ctx.fillStyle = t === gl ? "#f1c453" : "#c9cfdb"; ctx.fillText(t, UW - 16, ro + 24 + i * 26); });
   }
   // the gang meter lives under the map (#gang), where it stays readable on any screen
   ctx.textAlign = "left";
@@ -5783,6 +5829,8 @@ function drawGang() {
   const zLab = [];
   for (const z of zones) {
     if (z.y > boundY()) continue;
+    const quiet = S.phase === "day" && !(S.hover && Math.hypot(S.hover.x - z.x, S.hover.y - z.y) < z.r);   // by day nobody comes: only a faint ring, the rest at night or under the mouse
+    if (quiet) { ctx.strokeStyle = "rgba(126,211,154,.2)"; ctx.lineWidth = 1.2; ctx.setLineDash(z.perm ? [] : [5, 6]); ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, 6.28); ctx.stroke(); ctx.setLineDash([]); continue; }
     ctx.fillStyle = z.perm ? "rgba(126,211,154,.10)" : "rgba(126,211,154,.06)"; ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, 6.28); ctx.fill();
     ctx.strokeStyle = z.perm ? "rgba(126,211,154,.6)" : "rgba(126,211,154,.5)"; ctx.lineWidth = 1.5; ctx.setLineDash(z.perm ? [] : [5, 6]);
     ctx.beginPath(); ctx.arc(z.x, z.y, z.r, 0, 6.28); ctx.stroke(); ctx.setLineDash([]);

@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="styles.css?v=202701011400">
+<link rel="stylesheet" href="styles.css?v=202701021200">
 </head>
 <body>
 
@@ -40,7 +40,7 @@
         <button class="next-q" id="btnNextQ" type="button" hidden></button>
         <button class="nar-btn" id="btnNar" type="button" hidden></button>
         <button class="nar-btn gala-btn" id="btnGala" type="button" hidden></button>
-        <div class="zoom" id="zoomBox" hidden><button type="button" id="zIn" aria-label="Uveličaj">+</button><button type="button" id="zOut" aria-label="Umanji">−</button><button type="button" id="zFit" aria-label="Cela mapa">⤢</button><button type="button" id="zIso" aria-label="Izometrijski pogled">ISO</button></div>
+        <div class="zoom" id="zoomBox" hidden><button type="button" id="zIn" aria-label="Uveličaj">+</button><button type="button" id="zOut" aria-label="Umanji">−</button><button type="button" id="zFit" aria-label="Cela mapa">⤢</button><button type="button" id="zIso" aria-label="Izometrijski pogled">ISO</button><button type="button" id="zEye" aria-label="Sakrij natpise" title="Sakrij natpise" aria-pressed="false"><svg class="svg-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
         <div class="bulb-pick" id="bulbPick" hidden role="group" aria-label="Koju sijalicu hoćeš?"><div class="bp-t"></div><div class="bp-row"></div></div>
         <div class="dawn" id="dawn" hidden role="dialog" aria-label="Izveštaj u zoru"><div class="dn-t"></div><div class="dn-stars"></div><div class="dn-st"></div><div class="dn-goal" hidden></div><div class="dn-rows"></div><ul class="dn-notes"></ul><button class="big" id="dawnOk" type="button">U redu</button></div>
         <div class="dawn gw" id="genWarn" hidden role="dialog" aria-label="Generator je skoro pun"><div class="dn-t"></div><p class="gw-sub"></p><ul class="dn-notes"></ul><div class="gw-btns"><button class="big" id="gwShop" type="button">Otvori prodavnicu</button><div class="gw-row"><button class="ghost" id="gwGo" type="button" hidden>Ipak montiraj</button><button class="ghost" id="gwOk" type="button">Kasnije</button></div></div></div>
@@ -81,42 +81,57 @@
       <div class="firms cc-box" id="ccBox" hidden></div>
       <div class="firms" id="firms"></div>
     </div>
-    <div class="sec sec-ups sec-ads">
-      <h2>Svetleće reklame</h2>
-      <p class="inv-grow">Okači reklame na zgrade. Oglašivači plaćaju svake zore, a najviše kad zgrada stoji u osvetljenoj ulici.</p>
-      <div class="firms" id="adBox"></div>
-    </div>
-    <div class="sec sec-ups">
-      <h2>Nadogradnje</h2>
+    <div class="sec sec-ups sec-pow">
+      <h2>Struja</h2>
       <div class="ups">
-        <button class="up" id="upXmas" type="button" hidden></button>
         <button class="up" id="upGen" type="button"></button>
         <button class="up" id="upPbox" type="button"></button>
         <button class="up" id="upTrafo" type="button"></button>
         <button class="up" id="upSolar" type="button"></button>
         <button class="up" id="upUps" type="button"></button>
-        <button class="up" id="upGuard" type="button"></button>
         <button class="up" id="upGenFix" type="button"></button>
+      </div>
+    </div>
+    <div class="sec sec-ups sec-crew">
+      <h2>Servis i vozila</h2>
+      <div class="ups">
+        <button class="up wide" id="upFixAll" type="button"></button>
         <button class="up" id="upVan" type="button"></button>
         <button class="up" id="upNarVan" type="button" hidden></button>
         <button class="up" id="upSpeed" type="button"></button>
+        <button class="up" id="upCrane" type="button"></button>
+        <button class="up" id="upArmor" type="button"></button>
+        <button class="up" id="upMgr" type="button"></button>
+        <button class="up" id="upDispatch" type="button"></button>
+        <button class="up" id="upSvcBulb" type="button"></button>
+      </div>
+    </div>
+    <div class="sec sec-ups sec-town">
+      <h2>Kvart i bezbednost</h2>
+      <div class="ups">
         <button class="up" id="upPlot" type="button"></button>
         <button class="up" id="upInd" type="button"></button>
         <button class="up" id="upCen" type="button"></button>
-        <button class="up" id="upCrane" type="button"></button>
-        <button class="up" id="upArmor" type="button"></button>
-        <button class="up wide" id="upHeat" type="button"></button>
-        <button class="up" id="upDispatch" type="button"></button>
-        <button class="up" id="upSvcBulb" type="button"></button>
-        <button class="up" id="upMgr" type="button"></button>
-        <button class="up" id="upLoan" type="button"></button>
-        <button class="up wide" id="upFixAll" type="button"></button>
+        <button class="up" id="upXmas" type="button" hidden></button>
         <button class="up" id="upSensor" type="button"></button>
         <button class="up" id="upGlass" type="button"></button>
-        <button class="up wide" id="upTender" type="button"></button>
+        <button class="up" id="upGuard" type="button"></button>
         <button class="up wide" id="upCop" type="button"></button>
         <button class="up wide" id="upPatrol" type="button"></button>
+        <button class="up wide" id="upHeat" type="button"></button>
       </div>
+    </div>
+    <div class="sec sec-ups sec-fin">
+      <h2>Grad i banka</h2>
+      <div class="ups">
+        <button class="up wide" id="upTender" type="button"></button>
+        <button class="up" id="upLoan" type="button"></button>
+      </div>
+    </div>
+    <div class="sec sec-ups sec-ads">
+      <h2>Svetleće reklame</h2>
+      <p class="inv-grow">Okači reklame na zgrade. Oglašivači plaćaju svake zore, a najviše kad zgrada stoji u osvetljenoj ulici.</p>
+      <div class="firms" id="adBox"></div>
     </div>
     <div class="sec sec-ups sec-inv">
       <h2>Ulaganja</h2>
@@ -129,7 +144,7 @@
         <button class="up wide" id="upProj" type="button"></button>
       </div>
     </div>
-    <div class="rules">
+    <details class="rules"><summary>Kako se igra?</summary>
       <ul>
         <li><b>Zadovoljstvo</b> raste dok kuća noću neprekidno ima svetlo, a pada kad ostane u mraku. Zadovoljniji stanari plaćaju više.</li>
         <li><b>Park</b> traži fenjer. Ulična lampa u parku čini stanare nesrećnim.</li>
@@ -164,7 +179,7 @@
         <li><b>Patrola</b>: vozilo obiđe ceo kvart i usput tera huligane. Posle kruga 30 sekundi nema huligana. Radi samo noću.</li>
         <li><b>Noću</b> stanari plaćaju za svetlo, a generator troši malo struje. <b>Danju</b> daju još dnevnicu za dobru noć, a popravke su upola jeftinije. U zoru dobiješ izveštaj gde je otišao novac.</li>
       </ul>
-    </div>
+    </details>
     <div class="info" id="info"></div>
     <div class="foot">
       <span>Oterano: <b id="fScared">0</b></span>
@@ -195,7 +210,7 @@
         <li><b>Dodirni razbijenu ili izgorelu lampu</b> i servis ide na popravku. Izgorela lampa traži samo novu sijalicu. Danju je sve upola jeftinije.</li>
         </ul></details>
         <details><summary>Šta stanari vole?</summary><ul>
-        <li><b>Lice iznad lampe</b> pokazuje raspoloženje stanara. Park traži fenjer, a stari kvart klasično toplo svetlo.</li>
+        <li><b>Tužno lice iznad lampe</b> znači da se stanarima ne sviđa. Procenat vidiš kad lampa oslabi ili kad je dodirneš. Park traži fenjer, a stari kvart klasično toplo svetlo.</li>
         <li>Što su stanari zadovoljniji, to noću više prozora svetli. Zadovoljstvo raste svake noći dok im ispred kuće svetli, a zadovoljni stanari plaćaju više.</li>
         <li><b>Ista boja svetla</b> u kvartu (sve toplo ili sve hladno) daje +25% prihoda.</li>
         <li><b>Trafika, stajalište i posebna mesta</b> (škola, crkva, pijaca na pravim mapama) plaćaju bonus dok su noću osvetljeni onako kako traže.</li>
@@ -231,9 +246,9 @@
   </div>
 </div>
 
-<script src="i18n.js?v=202701011400"></script>
+<script src="i18n.js?v=202701021200"></script>
 <script src="borca-map.js?v=202611301900"></script>
 <script src="inv-maps.js?v=202611301900"></script>
-<script src="game.js?v=202701011400"></script>
+<script src="game.js?v=202701021200"></script>
 </body>
 </html>
